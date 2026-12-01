@@ -1,26 +1,25 @@
 {
   "expo": {
-    "name": "app",
-    "slug": "app",
+    "name": "PorcHub",
+    "slug": "porchub",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "app",
-    "userInterfaceStyle": "automatic",
+    "scheme": "porchub",
+    "userInterfaceStyle": "light",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "bundleIdentifier": "com.porchub.app"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#FCF9F3",
+        "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.porchub.app"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
@@ -28,9 +27,32 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#FCF9F3",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76
+          "imageWidth": 200
+        }
+      ],
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "PorcHub utilise ta position pour te montrer les spots les plus proches."
+        }
+      ],
+      "expo-video",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "PorcHub utilise la caméra pour filmer la vidéo de ton spot.",
+          "microphonePermission": "PorcHub utilise le micro pour le son de la vidéo de ton spot."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "PorcHub accède à tes vidéos pour que tu puisses en choisir une.",
+          "cameraPermission": "PorcHub utilise la caméra pour filmer la vidéo de ton spot.",
+          "microphonePermission": "PorcHub utilise le micro pour le son de la vidéo de ton spot."
         }
       ]
     ],

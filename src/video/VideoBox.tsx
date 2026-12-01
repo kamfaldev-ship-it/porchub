@@ -1,0 +1,40 @@
+/** Lecteur vidéo, pour la fiche client et les écrans vendeur. */
+import { useEventListener } from 'expo';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEffect } from 'react';
+import { StyleProp, StyleSheet, View, ViewStyle } from 'react-native';
+
+type Props = {
+  uri: string;
+  label: string;
+  autoplay?: boolean;
+  style?: StyleProp<ViewStyle>;
+  contain?: boolean;
+  /** Durée en secondes, dès que le lecteur la connaît. */
+  onDuration?: (seconds: number) => void;
+};
+
+export function VideoBox({ uri, label, autoplay = false, style, contain, onDuration }: Props) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+    // Sans le son tant que la personne n'a rien demandé.
+    p.muted = autoplay;
+  });
+  // Lancée une fois la vue en place : avant, la version web ignore la demande.
+  useEffect(() => {
+    if (autoplay) player.play();
+  }, [player, autoplay]);
+  useEventListener(player, 'sourceLoad', ({ duration }) => {
+    if (Number.isFinite(duration) && duration > 0) onDuration?.(duration);
+  });
+  return (
+    <View accessibilityLabel={label} testID="video" style={[styles.box, style]}>
+      <VideoView player={player} style={styles.fill} contentFit={contain ? 'contain' : 'cover'} nativeControls />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { overflow: 'hidden', backgroundColor: '#2A120D' },
+  fill: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' },
+});
