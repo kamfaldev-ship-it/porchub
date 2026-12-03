@@ -33,8 +33,8 @@ export default function Accueil() {
 /** Filtres rapides de la carte : ils modifient les mêmes critères que l'écran 10. */
 const QUICK: { label: string; on: (c: Criteria) => boolean; toggle: (c: Criteria) => Criteria }[] = [
   { label: 'Ouvert maintenant', on: (c) => c.openNow, toggle: (c) => ({ ...c, openNow: !c.openNow }) },
-  { label: 'Braisé', on: (c) => c.types.includes('braise'), toggle: (c) => ({ ...c, types: toggleIn(c.types, 'braise') }) },
-  { label: 'Maquis', on: (c) => c.types.includes('maquis'), toggle: (c) => ({ ...c, types: toggleIn(c.types, 'maquis') }) },
+  { label: 'Grill', on: (c) => c.types.includes('grill'), toggle: (c) => ({ ...c, types: toggleIn(c.types, 'grill') }) },
+  { label: 'Lounge', on: (c) => c.types.includes('lounge'), toggle: (c) => ({ ...c, types: toggleIn(c.types, 'lounge') }) },
   { label: 'Livraison', on: (c) => c.delivery, toggle: (c) => ({ ...c, delivery: !c.delivery }) },
 ];
 

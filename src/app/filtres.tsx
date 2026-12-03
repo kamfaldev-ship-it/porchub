@@ -3,7 +3,7 @@ import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BUDGETS, Criteria, DISTANCES, filterSpots, formatDistance, NO_CRITERIA, RATINGS, toggleIn, TYPE_LABELS } from '@/data/logic';
-import { DISHES, EQUIPMENTS, SpotType } from '@/data/spots';
+import { DISHES, EQUIPMENTS, SPOT_TYPES, SpotType } from '@/data/spots';
 import { back, goTo } from '@/nav';
 import { COMMUNES } from '@/state/preferences';
 import { useOrigin, useSearch } from '@/state/search';
@@ -14,7 +14,7 @@ import { Chip } from '@/ui/Chip';
 import { Icon } from '@/ui/Icon';
 import { colors, fonts } from '@/ui/theme';
 
-const TYPES: SpotType[] = ['maquis', 'four', 'rue', 'braise', 'boucher'];
+const TYPES: readonly SpotType[] = SPOT_TYPES;
 const FIRST_COMMUNES = ['Cocody', 'Plateau', 'Marcory', 'Treichville', 'Yopougon'];
 // La dernière position du curseur signifie « pas de limite ».
 const NO_LIMIT = DISTANCES.length;

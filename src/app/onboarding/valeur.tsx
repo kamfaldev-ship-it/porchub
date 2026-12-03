@@ -25,7 +25,7 @@ export default function Valeur() {
         </View>
       </View>
       <Text accessibilityRole="header" style={text.title}>{"Tout le porc d'Abidjan, près de toi."}</Text>
-      <Text style={text.body}>Maquis, restaurants, vendeurs de rue : vois qui est ouvert, ce que ça coûte et ce que les autres en disent.</Text>
+      <Text style={text.body}>Restaurants, rôtisseries, lounges, boucheries et traiteurs : vois qui est ouvert, ce que ça coûte et ce que les autres en disent.</Text>
       <Dots index={0} />
       <Btn label="Suivant" block onPress={() => router.push('/onboarding/localisation')} />
     </Screen>

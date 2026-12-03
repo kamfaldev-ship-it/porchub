@@ -1,0 +1,13 @@
+// Administration PorcHub : fichiers statiques seulement (aucun code serveur).
+// Publié par `npm run deploy:admin`.
+{
+  "name": "porchub-admin",
+  "compatibility_date": "2026-11-29",
+  "assets": {
+    "directory": "./dist-admin",
+    // Routes de l'application (ex. /admin/restaurants/12) servies par index.html.
+    "not_found_handling": "single-page-application"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

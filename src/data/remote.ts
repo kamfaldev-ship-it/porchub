@@ -4,7 +4,7 @@ import type { Result } from '@/auth/backend';
 import type { MenuItem, Review } from './details';
 import { Blocked, CRITERIA_NAMES, FavList, MyReview, parseLists } from './me';
 import { EventKind, Identity, parseSpace, VendorSpace } from './space';
-import type { DayHours, Spot } from './spots';
+import { DayHours, isSpotType, Spot } from './spots';
 import { MySpot, parseMySpot, SpotDraft, toPayload } from './vendor';
 import { LocalVideo, Media, parseVideo, VendorVideo } from './videos';
 import { readVideo } from '@/lib/readVideo';
@@ -55,7 +55,12 @@ export type Remote = {
   uploadVideo: (video: LocalVideo, caption: string, seconds: number) => Promise<Result & { id?: string }>;
   orderVideos: (ids: string[]) => Promise<Result>;
   deleteVideo: (id: string) => Promise<Result>;
+  /** Messages de l'équipe (« Avertir ») pas encore lus ; liste vide si rien ou si le serveur ne répond pas. */
+  notices: () => Promise<TeamNotice[]>;
+  seenNotice: (id: string) => Promise<boolean>;
 };
+
+export type TeamNotice = { id: string; message: string; createdAt: number };
 
 export type Reply = { reviewId: string; mine: boolean; reply: string };
 
@@ -63,7 +68,6 @@ export type Reply = { reviewId: string; mine: boolean; reply: string };
 export const isServerId = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 const isDishes = (x: unknown): x is Spot['dishes'] => Array.isArray(x) && x.every((d) => typeof d?.name === 'string' && Number.isFinite(d?.price));
-const TYPES = ['four', 'maquis', 'braise', 'rue', 'boucher'];
 
 /** Une ligne mal saisie dans le tableau de bord est ignorée au lieu de faire planter l'application. */
 export function parseSpot(row: any): Spot | null {
@@ -72,7 +76,7 @@ export function parseSpot(row: any): Spot | null {
   const hours = row?.hours;
   const validHours = Array.isArray(hours) && hours.length === 7 && hours.every((h) => h === null || (Number.isFinite(h?.open) && Number.isFinite(h?.close)));
   if (!texts.every((t) => typeof t === 'string' && t) || !numbers.every((n) => Number.isFinite(n)) || !validHours) return null;
-  if (!TYPES.includes(row.type) || !isDishes(row.dishes)) return null;
+  if (!isSpotType(row.type) || !isDishes(row.dishes)) return null;
   return {
     id: row.id, name: row.name, type: row.type, commune: row.commune, address: row.address,
     latitude: row.latitude, longitude: row.longitude,
@@ -93,6 +97,7 @@ type Failure = { code?: string; message?: string };
 
 export function dataMessage(error: Failure) {
   if (/PGRST20[25]|42P01|42883/.test(error.code ?? '')) return 'Cette partie n’est pas encore activée sur le serveur.';
+  if (/Compte suspendu/.test(error.message ?? '')) return 'Ton compte est suspendu : tu ne peux plus rien publier. Écris à l’équipe depuis Aide et contact.';
   if (/Trop de signalements/.test(error.message ?? '')) return 'Trop de signalements envoyés. Réessaie plus tard.';
   if (/son propre spot/.test(error.message ?? '')) return 'Tu ne peux pas noter ton propre spot.';
   if (/Spot déjà en ligne/.test(error.message ?? '')) return 'Ton spot est déjà en ligne : il ne peut pas être modifié pour le moment.';
@@ -309,6 +314,20 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         await client.storage.from(BUCKET).remove([String(data)]);
         return ok;
       }),
+    notices: () =>
+      attempt((): TeamNotice[] => [], async () => {
+        if (!(await userId())) return [];
+        const { data, error } = await client.rpc('my_notices');
+        if (error || !Array.isArray(data)) return [];
+        return data
+          .filter((n: any) => typeof n?.id === 'string' && typeof n?.message === 'string' && n.message.trim())
+          .map((n: any) => ({ id: n.id, message: n.message, createdAt: Date.parse(n.created_at) || 0 }));
+      }),
+    seenNotice: (id) =>
+      attempt(() => false, async () => {
+        const { error } = await client.rpc('seen_notice', { p_id: id });
+        return !error;
+      }),
   };
 }
 
@@ -343,4 +362,6 @@ export const localRemote: Remote = {
   uploadVideo: async () => ok,
   orderVideos: async () => ok,
   deleteVideo: async () => ok,
+  notices: async () => [],
+  seenNotice: async () => true,
 };

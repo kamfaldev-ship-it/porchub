@@ -1,6 +1,7 @@
 /** Faux serveur Supabase pour le robot : comptes en mémoire, mêmes adresses que les vrais services. */
 import { createServer } from 'node:http';
 import { SPOTS } from '../src/data/spots.ts';
+import { ADMIN_DEFAULTS, adminRoute } from './fake-admin.mjs';
 
 export const FAKE_PORT = 54999;
 export const FAKE_ENV = { EXPO_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${FAKE_PORT}`, EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_robot' };
@@ -11,7 +12,8 @@ export function fakeSupabase() {
   const users = new Map(); // numéro → { id, phone, password, name }
   let nextId = 1;
   // Données partagées entre les « téléphones » du robot.
-  const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], events: [], videos: [], files: new Map() };
+  const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], events: [], videos: [], files: new Map(), admins: new Map(), adminLog: [], settings: ADMIN_DEFAULTS(), notices: [], suspended: new Map(), broken: new Set(), slow: new Set() };
+  const now = () => '2026-11-26T19:00:00Z';
   const uuid = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`;
   const noted = (id) => {
     const stars = db.reviews.filter((r) => r.spot_id === id).map((r) => r.stars);
@@ -34,6 +36,7 @@ export function fakeSupabase() {
     token_type: 'bearer', expires_in: 3600 * 24 * 30, expires_at: exp, refresh_token: `r-${u.id}`, user: publicUser(u),
   });
   const caller = (req) => {
+    // Requêtes sans jeton (clé publique seule).
     try {
       const { sub } = JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url'));
       return [...users.values()].find((u) => u.id === sub);
@@ -44,7 +47,8 @@ export function fakeSupabase() {
 
   const server = createServer(async (req, res) => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS' };
-    const send = (status, body) => {
+    const send = async (status, body, delay = 0) => {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
       res.writeHead(status, { ...headers, 'content-type': 'application/json' });
       res.end(body === undefined ? '' : JSON.stringify(body));
     };
@@ -77,7 +81,7 @@ export function fakeSupabase() {
 
     if (url.pathname === '/auth/v1/signup') {
       if (users.has(phone)) return refuse(422, 'user_already_exists');
-      const user = { id: `00000000-0000-0000-0000-${String(nextId++).padStart(12, '0')}`, phone, password: body.password, name: '' };
+      const user = { id: `00000000-0000-0000-0000-${String(nextId++).padStart(12, '0')}`, phone, password: body.password, name: '', created_at: now(), last_sign_in_at: now() };
       users.set(phone, user);
       return send(200, session(user));
     }
@@ -112,9 +116,13 @@ export function fakeSupabase() {
       const live = db.vendorSpots.some((s) => s.id === body.p_spot && s.published);
       return send(200, live ? db.videos.filter((v) => v.spot_id === body.p_spot && v.status === 'approved') : []);
     }
-    if (url.pathname === '/rest/v1/reports' && req.method === 'POST') { db.reports.push({ ...body, reporter_id: me?.id ?? null }); return send(201); }
+    if (url.pathname === '/rest/v1/reports' && req.method === 'POST') { db.reports.push({ ...body, id: uuid(), status: 'open', created_at: now(), reporter_id: me?.id ?? null }); return send(201); }
     if (!me) return refuse(401, 'not_authenticated');
     if (url.pathname === '/auth/v1/user') return send(200, publicUser(me));
+    if (url.pathname.startsWith('/rest/v1/rpc/')) {
+      const name = url.pathname.split('/').pop();
+      if (adminRoute({ name, body, me, users, db, send, now, uuid }) !== false) return;
+    }
     if (url.pathname === '/rest/v1/profiles') {
       if (url.searchParams.get('id') !== `eq.${me.id}`) return send(200, []);
       if (req.method === 'PATCH') { me.name = body.display_name; return send(200, [{ id: me.id }]); }

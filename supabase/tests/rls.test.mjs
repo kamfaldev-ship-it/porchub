@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readdir, readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
-import { SEED, seed } from '../../scripts/make-seed.mjs';
+import { MENUS } from '../../src/data/menus.ts';
+import { SPOTS } from '../../src/data/spots.ts';
 
 const A = '00000000-0000-0000-0000-00000000000a';
 const B = '00000000-0000-0000-0000-00000000000b';
@@ -15,7 +16,7 @@ async function database() {
   await db.exec(`
     create role anon; create role authenticated;
     create schema auth;
-    create table auth.users (id uuid primary key, phone text);
+    create table auth.users (id uuid primary key, phone text, created_at timestamptz not null default now(), last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
     grant usage on schema auth, public to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
@@ -97,8 +98,21 @@ const publish = (stars, body = '') => `insert into public.reviews (spot_id, star
 const spots = async (as, role = 'anon', uid = null) => (await as(role, uid, 'select * from public.list_spots()')).rows;
 const others = async (as, role, uid) => (await as(role, uid, `select * from public.spot_reviews('${AWA}')`)).rows;
 
-test('le script des spots d’essai correspond aux données de l’application', async () => {
-  assert.equal(await readFile(SEED, 'utf8'), seed(), 'lancer : node scripts/make-seed.mjs');
+test('après les scripts, les spots d’essai correspondent aux données de l’application', async () => {
+  const { db } = await database();
+  const { rows } = await db.query('select id, name, type, commune, base_rating, base_reviews, price_min, price_max, dishes, menu, hours, delivery, takeaway, equipments, top_rated from public.spots where is_test order by id');
+  const want = [...SPOTS].sort((a, b) => (a.id < b.id ? -1 : 1)).map((s) => ({
+    id: s.id, name: s.name, type: s.type, commune: s.commune, base_rating: s.rating, base_reviews: s.reviews, price_min: s.priceMin, price_max: s.priceMax,
+    dishes: s.dishes, menu: MENUS[s.id] ?? null, hours: s.hours, delivery: s.delivery, takeaway: s.takeaway, equipments: s.equipments, top_rated: s.topRated,
+  }));
+  assert.deepEqual(rows.map((r) => ({ ...r, base_rating: Number(r.base_rating) })), want);
+});
+
+test('catégories : maquis et vendeur de rue refusés, les 5 nouvelles acceptées', async () => {
+  const { db } = await database();
+  await assert.rejects(db.exec("update public.spots set type = 'maquis' where id = 'tantie-awa'"), /spots_type_check/);
+  await assert.rejects(db.exec("update public.spots set type = 'rue' where id = 'tantie-awa'"), /spots_type_check/);
+  for (const t of ['four', 'grill', 'lounge', 'boucher', 'traiteur']) await db.exec(`update public.spots set type = '${t}' where id = 'tantie-awa'`);
 });
 
 test('spots : lisibles par tous via list_spots, jamais modifiables', async () => {
@@ -224,7 +238,7 @@ test('suppression du compte : avis, favoris et blocages partent avec lui', async
 /* ---------- Étape 3 : vendeurs ---------- */
 const DAY = { open: 11, close: 23 };
 const spotDraft = (patch = {}) => ({
-  name: 'Chez Test', type: 'maquis', commune: 'Cocody', address: 'Rue des tests', landmark: 'face à la pharmacie', phone: '',
+  name: 'Chez Test', type: 'lounge', commune: 'Cocody', address: 'Rue des tests', landmark: 'face à la pharmacie', phone: '',
   hours: [null, DAY, DAY, DAY, DAY, { open: 11, close: 25 }, DAY], dine_in: true, takeaway: false, delivery: false,
   price_min: 1500, price_max: 6000, dish_name: 'Porc braisé', dish_price: 3500, latitude: 5.36, longitude: -3.98, ...patch,
 });
@@ -260,7 +274,7 @@ test('vendeur : chaque information est revérifiée par le serveur', async () =>
   const { as } = await database();
   const bad = {
     name: [{ name: 'a' }, { name: ' ' }, { name: 'x'.repeat(61) }],
-    type: [{ type: 'braise' }, { type: '' }],
+    type: [{ type: 'braise' }, { type: 'maquis' }, { type: 'rue' }, { type: '' }],
     commune: [{ commune: 'Paris' }],
     address: [{ address: 'ab' }, { address: 'x'.repeat(121) }],
     landmark: [{ landmark: 'x'.repeat(121) }],
@@ -557,4 +571,277 @@ test('réglage d’essai : publication automatique des vidéos, puis retour à l
   await send('ensuite.mp4');
   assert.deepEqual(await states(), ['pending', 'refused', 'pending', 'pending']);
   assert.deepEqual(await media(), []);
+});
+
+/* ---------- Étape 6 : administration ---------- */
+const BOSS = '00000000-0000-0000-0000-0000000000c1';
+const MODO = '00000000-0000-0000-0000-0000000000c2';
+const READ = '00000000-0000-0000-0000-0000000000c3';
+/** A tient un spot en attente, B est client, l'équipe a trois membres. */
+async function team() {
+  const { db, as } = await database();
+  await db.exec(`insert into auth.users (id, phone, last_sign_in_at) values ('${BOSS}', '2250700000009', now()), ('${MODO}', '2250700000008', null), ('${READ}', '2250700000007', null)`);
+  await db.exec(`insert into public.admins (user_id, role) values ('${BOSS}', 'admin'), ('${MODO}', 'moderator'), ('${READ}', 'reader')`);
+  const { id } = (await as('authenticated', A, submit())).rows[0];
+  const call = async (uid, sql) => (await as('authenticated', uid, `select ${sql} as r`)).rows[0].r;
+  return { db, as, id, call };
+}
+const refusedAdmin = (promise) => assert.rejects(promise, /ADMIN_REFUSE|permission denied/);
+
+test('premier administrateur : script avec son numéro', async () => {
+  const { db } = await database();
+  // Le fichier peut déjà contenir le vrai numéro de l'administrateur : on le remplace par ceux du test.
+  const file = await readFile(new URL('../admin-premier.sql', import.meta.url), 'utf8');
+  const script = (n) => file.replace(/numero text := '\d*'/, `numero text := '${n}'`);
+  assert.match(file, /numero text := '\d*'/);
+  await assert.rejects(db.exec(script('0700000000')), /Aucun compte PorcHub avec le numéro 0700000000/);
+  await db.exec(script('0700000001'));
+  await db.exec(script('0700000001'));
+  assert.deepEqual((await db.query('select user_id, role from public.admins')).rows, [{ user_id: A, role: 'admin' }]);
+});
+
+test('administration : fermée aux visiteurs et aux comptes ordinaires', async () => {
+  const { as, call } = await team();
+  await denied(as('anon', null, 'select public.admin_me()'));
+  await denied(as('anon', null, 'select public.admin_spots()'));
+  assert.equal(await call(B, 'public.admin_me()'), null);
+  for (const sql of ['public.admin_spots()', 'public.admin_users()', 'public.admin_dashboard(7)', 'public.admin_reports()', 'public.admin_settings_read()', `public.admin_user('${A}')`, "public.admin_search('Awa')"])
+    await refusedAdmin(call(B, sql));
+  for (const table of ['admins', 'admin_log', 'admin_settings', 'notices']) {
+    await denied(as('authenticated', B, `select * from public.${table}`));
+    await denied(as('authenticated', BOSS, `select * from public.${table}`));
+  }
+  await denied(as('authenticated', B, `insert into public.admins (user_id, role) values ('${B}', 'admin')`));
+  await denied(as('authenticated', B, `select public.admin_check('reader')`));
+  await denied(as('authenticated', B, `select public.admin_note('x', 'spot', 'y')`));
+  const me = await call(MODO, 'public.admin_me()');
+  assert.deepEqual([me.role, me.todo.spots], ['moderator', 1]);
+});
+
+test('administration : lecture seule pour le rôle « reader », ni numéro ni action', async () => {
+  const { call, id } = await team();
+  const list = await call(READ, 'public.admin_spots()');
+  assert.equal(list.find((s) => s.id === id).status, 'pending');
+  const spot = await call(READ, `public.admin_spot('${id}')`);
+  assert.equal(spot.owner_id, A);
+  const users = await call(READ, 'public.admin_users()');
+  assert.equal(users.find((u) => u.id === A).phone, '07 •• •• 00 01');
+  assert.ok(!JSON.stringify(users).includes('0700000001'), 'jamais le numéro entier dans la liste');
+  for (const sql of [`public.admin_validate_spot('${id}', null)`, `public.admin_spot_phone('${id}')`, `public.admin_reveal_phone('${A}', 'vérification')`,
+    `public.admin_warn('${A}', 'Bonjour')`, `public.admin_suspend_user('${B}', 'spam')`, `public.admin_delete_user('${B}')`, "public.admin_invite('0700000002', 'admin')"])
+    await refusedAdmin(call(READ, sql));
+  const settings = await call(READ, 'public.admin_settings_read()');
+  assert.ok(settings.team.every((m) => m.phone.includes('••')), 'numéros de l’équipe masqués hors administrateur');
+});
+
+test('restaurants : validation de la version examinée seulement, refus et suspension avec motif', async () => {
+  const { db, as, call, id } = await team();
+  const seen = (await call(MODO, `public.admin_spot('${id}')`)).submitted_at;
+  // Le vendeur renvoie sa fiche pendant l'examen : la validation est refusée.
+  await db.exec(`update public.spots set submitted_at = submitted_at + interval '1 minute' where id = '${id}'`);
+  await assert.rejects(call(MODO, `public.admin_validate_spot('${id}', '${seen}')`), /MODIFIE/);
+  await assert.rejects(call(MODO, `public.admin_refuse_spot('${id}', 'x')`), /MOTIF/);
+  await call(MODO, `public.admin_refuse_spot('${id}', 'Photo floue')`);
+  assert.deepEqual((await as('authenticated', A, 'select published, refusal from public.my_spot()')).rows, [{ published: false, refusal: 'Photo floue' }]);
+  const now = (await call(MODO, `public.admin_spot('${id}')`)).submitted_at;
+  await call(MODO, `public.admin_validate_spot('${id}', '${now}')`);
+  assert.ok((await spots(as)).some((s) => s.id === id), 'visible sur la carte');
+
+  await assert.rejects(call(MODO, `public.admin_suspend_spot('${id}', '')`), /MOTIF/);
+  await call(MODO, `public.admin_suspend_spot('${id}', 'Adresse fausse')`);
+  assert.ok(!(await spots(as)).some((s) => s.id === id), 'retiré de la carte');
+  assert.equal((await call(READ, 'public.admin_spots()')).find((s) => s.id === id).status, 'suspended');
+  assert.match((await as('authenticated', A, 'select refusal from public.my_spot()')).rows[0].refusal, /suspendu.*Adresse fausse/);
+  // Le vendeur corrige et renvoie : le restaurant reste suspendu jusqu'à une nouvelle validation.
+  await as('authenticated', A, submit());
+  assert.equal((await call(READ, 'public.admin_spots()')).find((s) => s.id === id).status, 'suspended');
+  const again = (await call(MODO, `public.admin_spot('${id}')`)).submitted_at;
+  await call(MODO, `public.admin_validate_spot('${id}', '${again}')`);
+  assert.equal((await call(READ, 'public.admin_spots()')).find((s) => s.id === id).status, 'active');
+
+  const log = (await call(READ, `public.admin_spot('${id}')`)).log.map((l) => l.label);
+  for (const label of ['Restaurant refusé', 'Restaurant validé', 'Restaurant suspendu']) assert.ok(log.includes(label), label);
+  assert.equal((await call(MODO, `public.admin_spot_phone('${id}')`)), '+2250700000001');
+  await call(MODO, `public.admin_save_note('${id}', 'Rencontrée au marché')`);
+  assert.equal((await call(READ, `public.admin_spot('${id}')`)).admin_note, 'Rencontrée au marché');
+});
+
+test('restaurants : un changement de nom n’est accepté que tel qu’il a été examiné', async () => {
+  const { db, as, call, id } = await team();
+  await db.exec(`update public.spots set published = true where id = '${id}'`);
+  const ask = (name) => as('authenticated', A, `select public.vendor_request_identity(${json({ name, commune: 'Cocody', address: 'Rue des tests' })})`);
+  await ask('Nom examiné');
+  const seen = (await call(MODO, `public.admin_spot('${id}')`)).pending_identity;
+  await ask('Nom glissé après');
+  await assert.rejects(call(MODO, `public.admin_identity('${id}', ${json(seen)}, true)`), /MODIFIE/);
+  const fresh = (await call(MODO, `public.admin_spot('${id}')`)).pending_identity;
+  await call(MODO, `public.admin_identity('${id}', ${json(fresh)}, true)`);
+  assert.equal((await spots(as)).find((s) => s.id === id).name, 'Nom glissé après');
+});
+
+test('vidéos : l’équipe les regarde, les approuve, les refuse ou les supprime', async () => {
+  const { db, as, call, id } = await team();
+  await db.exec(`update public.spots set published = true where id = '${id}'`);
+  for (const n of ['a.mp4', 'b.mp4', 'c.mp4']) { await upload(as, A, file(A, n)); await add(as, A, file(A, n)); }
+  assert.deepEqual(await readable(as, 'authenticated', READ), [file(A, 'a.mp4'), file(A, 'b.mp4'), file(A, 'c.mp4')]);
+  assert.deepEqual(await readable(as, 'authenticated', B), []);
+  const queue = await call(READ, 'public.admin_videos()');
+  assert.deepEqual(queue.map((v) => [v.spot_id, v.rank]), [[id, 1], [id, 2], [id, 3]]);
+  await refusedAdmin(call(READ, `public.admin_video_decide('${queue[0].id}', true, '')`));
+  await call(MODO, `public.admin_video_decide('${queue[0].id}', true, '')`);
+  await assert.rejects(call(MODO, `public.admin_video_decide('${queue[1].id}', false, '')`), /MOTIF/);
+  await call(MODO, `public.admin_video_decide('${queue[1].id}', false, 'Vidéo trop sombre')`);
+  await assert.rejects(call(MODO, `public.admin_video_decide('${queue[1].id}', true, '')`), /Vidéo introuvable/);
+  assert.deepEqual((await as('anon', null, `select path from public.spot_media('${id}')`)).rows.map((r) => r.path), [file(A, 'a.mp4')]);
+  assert.deepEqual((await as('authenticated', A, 'select status, refusal from public.vendor_videos() order by created_at')).rows.map((r) => [r.status, r.refusal]),
+    [['approved', ''], ['refused', 'Vidéo trop sombre'], ['pending', '']]);
+  // Un lecteur ne peut pas effacer de fichier ; un modérateur oui.
+  assert.equal((await as('authenticated', READ, 'delete from storage.objects')).affectedRows, 0);
+  const path = await call(MODO, `public.admin_delete_video('${queue[2].id}')`);
+  assert.equal((await as('authenticated', MODO, `delete from storage.objects where name = '${path}'`)).affectedRows, 1);
+  assert.equal((await call(READ, 'public.admin_videos()')).length, 0);
+});
+
+test('avis : seuls les avis signalés ou sensibles attendent l’équipe ; garder, masquer, supprimer', async () => {
+  const { db, as, call } = await team();
+  await as('authenticated', B, publish(1, 'Une vraie arnaque ici'));
+  await as('authenticated', A, publish(5, 'Excellent'));
+  const queue = await call(READ, 'public.admin_reviews()');
+  assert.deepEqual(queue.map((r) => [r.body, r.sensitive, r.reports]), [['Une vraie arnaque ici', true, 0]]);
+  const [mine] = (await db.query(`select id from public.reviews where user_id = '${A}'`)).rows;
+  await as('authenticated', B, `insert into public.reports (spot_id, review_id, reason) values ('${AWA}', '${mine.id}', 'Faux avis')`);
+  assert.equal((await call(READ, 'public.admin_reviews()')).length, 2);
+  await call(MODO, `public.admin_review_decide('${mine.id}', true, '')`);
+  assert.equal((await call(READ, 'public.admin_reports()')).length, 0, 'le signalement est réglé avec l’avis gardé');
+  // Modifié après avoir été gardé : il revient s'il reste signalé ou sensible.
+  await as('authenticated', A, `update public.reviews set body = 'Excellent, pas une arnaque' where user_id = '${A}'`);
+  assert.equal((await call(READ, 'public.admin_reviews()')).length, 2);
+  const flagged = (await call(READ, 'public.admin_reviews()')).find((r) => r.author_id === B);
+  await assert.rejects(call(MODO, `public.admin_review_decide('${flagged.id}', false, '')`), /MOTIF/);
+  await call(MODO, `public.admin_review_decide('${flagged.id}', false, 'Propos insultants')`);
+  assert.equal((await others(as, 'anon', null)).length, 1, 'l’avis masqué n’est plus public');
+  // Masqué : l'auteur ne peut ni l'effacer ni le réécrire pour le republier.
+  assert.equal((await as('authenticated', B, `delete from public.reviews where user_id = '${B}'`)).affectedRows, 0);
+  await call(MODO, `public.admin_delete_review('${mine.id}')`);
+  assert.equal((await db.query(`select * from public.reviews where id = '${mine.id}'`)).rows.length, 0);
+  assert.equal((await call(READ, 'public.admin_reviews()')).length, 0);
+});
+
+test('signalements : retirer, avertir l’auteur par un message dans l’app, rejeter', async () => {
+  const { db, as, call, id } = await team();
+  await db.exec(`update public.spots set published = true where id = '${id}'`);
+  await as('authenticated', B, `insert into public.reviews (spot_id, stars, body) values ('${id}', 1, 'Nul')`);
+  const [review] = (await db.query(`select id from public.reviews where user_id = '${B}'`)).rows;
+  await as('authenticated', A, `insert into public.reports (spot_id, review_id, reason) values ('${id}', '${review.id}', 'Faux avis')`);
+  await as('anon', null, `insert into public.reports (spot_id, reason) values ('${id}', 'Adresse fausse')`);
+  await as('anon', null, `insert into public.reports (spot_id, reason) values ('${AWA}', 'Spot fermé définitivement')`);
+  await denied(as('authenticated', B, `insert into public.reports (spot_id, reason, status) values ('${id}', 'Adresse fausse', 'rejected')`));
+  const list = await call(READ, 'public.admin_reports()');
+  assert.equal(list.length, 3);
+  const onReview = list.find((r) => r.review_id);
+  assert.deepEqual([onReview.reporter, onReview.reporter_vendor, onReview.review_text, onReview.review_author], ['Utilisateur', true, 'Nul', 'Utilisateur']);
+
+  await assert.rejects(call(MODO, `public.admin_report_decide(${onReview.id}, 'warn', '')`), /MOTIF/);
+  await call(MODO, `public.admin_report_decide(${onReview.id}, 'warn', 'Merci de rester courtois.')`);
+  const notices = async (uid) => (await as('authenticated', uid, 'select id, message from public.my_notices()')).rows;
+  const [notice] = await notices(B);
+  assert.equal(notice.message, 'Merci de rester courtois.');
+  assert.deepEqual(await notices(A), [], 'chacun ne voit que ses messages');
+  await as('authenticated', A, `select public.seen_notice('${notice.id}')`);
+  assert.equal((await notices(B)).length, 1, 'un autre compte ne peut pas le marquer lu');
+  await as('authenticated', B, `select public.seen_notice('${notice.id}')`);
+  assert.deepEqual(await notices(B), []);
+
+  const address = list.find((r) => r.reason === 'Adresse fausse');
+  await call(MODO, `public.admin_report_decide(${address.id}, 'remove', '')`);
+  assert.ok(!(await spots(as)).some((s) => s.id === id), 'restaurant retiré de la carte');
+  const closed = list.find((r) => r.spot_id === AWA);
+  await assert.rejects(call(MODO, `public.admin_report_decide(${closed.id}, 'piratage', '')`), /ACTION/);
+  await call(MODO, `public.admin_report_decide(${closed.id}, 'reject', '')`);
+  await assert.rejects(call(MODO, `public.admin_report_decide(${closed.id}, 'reject', '')`), /Signalement introuvable/);
+  assert.deepEqual(await call(READ, 'public.admin_reports()'), []);
+});
+
+test('utilisateurs : numéro sur motif journalisé, avertissement, suspension et suppression', async () => {
+  const { db, as, call, id } = await team();
+  await db.exec(`update public.spots set published = true where id = '${id}'`);
+  await assert.rejects(call(MODO, `public.admin_reveal_phone('${B}', 'oui')`), /MOTIF/);
+  assert.equal(await call(MODO, `public.admin_reveal_phone('${B}', 'Vérifier un faux avis')`), '+2250700000002');
+  assert.deepEqual((await db.query(`select action, detail from public.admin_log where target_id = '${B}'`)).rows, [{ action: 'Numéro consulté', detail: 'Vérifier un faux avis' }]);
+
+  await call(MODO, `public.admin_warn('${B}', 'Attention aux propos.')`);
+  assert.equal((await as('authenticated', B, 'select message from public.my_notices()')).rows[0].message, 'Attention aux propos.');
+
+  // Suspension : réservée aux administrateurs, jamais sur un membre de l'équipe.
+  await refusedAdmin(call(MODO, `public.admin_suspend_user('${B}', 'Faux avis')`));
+  await assert.rejects(call(BOSS, `public.admin_suspend_user('${MODO}', 'test')`), /EQUIPE/);
+  await assert.rejects(call(BOSS, `public.admin_suspend_user('${BOSS}', 'test')`), /EQUIPE/);
+  await call(BOSS, `public.admin_suspend_user('${B}', 'Faux avis en série')`);
+  await assert.rejects(as('authenticated', B, publish(5)), /Compte suspendu/);
+  await assert.rejects(as('authenticated', B, `insert into public.reports (spot_id, reason) values ('${AWA}', 'Adresse fausse')`), /Compte suspendu/);
+  await call(BOSS, `public.admin_suspend_user('${A}', 'Fausse fiche')`);
+  await assert.rejects(as('authenticated', A, `select public.vendor_save_phone('')`), /Compte suspendu/);
+  await upload(as, A, file(A));
+  await assert.rejects(add(as, A, file(A)), /Compte suspendu/);
+  assert.equal((await call(READ, `public.admin_user('${B}')`)).suspended, true);
+  await call(BOSS, `public.admin_unsuspend_user('${B}')`);
+  await as('authenticated', B, publish(5, 'Super'));
+
+  const detail = await call(READ, `public.admin_user('${B}')`);
+  assert.deepEqual([detail.reviews, detail.phone, detail.suspended], [1, '07 •• •• 00 02', false]);
+  assert.ok(detail.history.some((h) => h.label === 'Avis 5 étoiles sur Chez Tantie Awa'));
+  assert.ok(!detail.history.some((h) => /Numéro consulté/.test(h.label)));
+
+  await refusedAdmin(call(MODO, `public.admin_delete_user('${B}')`));
+  await assert.rejects(call(BOSS, `public.admin_delete_user('${READ}')`), /EQUIPE/);
+  await call(BOSS, `public.admin_delete_user('${A}')`);
+  assert.equal((await db.query(`select * from auth.users where id = '${A}'`)).rows.length, 0);
+  assert.equal((await db.query(`select * from public.spots where id = '${id}'`)).rows.length, 0, 'le restaurant part avec le compte');
+  assert.ok((await db.query(`select * from public.admin_log where action = 'Compte supprimé'`)).rows.length);
+});
+
+test('équipe et réglages : réservés à l’administrateur, sans pouvoir se retirer soi-même', async () => {
+  const { call } = await team();
+  await refusedAdmin(call(MODO, "public.admin_invite('0700000002', 'moderator')"));
+  await assert.rejects(call(BOSS, "public.admin_invite('0799999999', 'moderator')"), /INCONNU/);
+  await assert.rejects(call(BOSS, "public.admin_invite('12', 'moderator')"), /NUMERO/);
+  await assert.rejects(call(BOSS, "public.admin_invite('0700000002', 'roi')"), /ROLE/);
+  await call(BOSS, "public.admin_invite('+225 07 00 00 00 02', 'reader')");
+  assert.equal((await call(B, 'public.admin_me()')).role, 'reader');
+  await assert.rejects(call(BOSS, `public.admin_set_role('${BOSS}', 'reader')`), /SOI/);
+  await call(BOSS, `public.admin_set_role('${B}', 'moderator')`);
+  await call(BOSS, `public.admin_set_role('${B}', null)`);
+  assert.equal(await call(B, 'public.admin_me()'), null);
+
+  const team_ = (await call(BOSS, 'public.admin_settings_read()')).team;
+  assert.equal(team_.find((m) => m.id === BOSS).phone, '+2250700000009');
+  await refusedAdmin(call(MODO, `public.admin_save_setting('density_min', '6')`));
+  await call(BOSS, `public.admin_save_setting('density_min', '6')`);
+  await assert.rejects(call(BOSS, `public.admin_save_setting('density_min', '0')`), /REGLAGE/);
+  await assert.rejects(call(BOSS, `public.admin_save_setting('refusal_reasons', '["ok", 3]')`), /REGLAGE/);
+  await assert.rejects(call(BOSS, `public.admin_save_setting('pirate', '[]')`), /REGLAGE/);
+  await call(BOSS, `public.admin_save_setting('refusal_reasons', '["Vidéo floue", "Doublon"]')`);
+  const read = (await call(READ, 'public.admin_settings_read()')).settings;
+  assert.deepEqual([read.density_min, read.refusal_reasons], [6, ['Vidéo floue', 'Doublon']]);
+  assert.equal((await call(BOSS, 'public.admin_communes()')).density_min, 6);
+  await call(MODO, `public.admin_save_alerts('{"spots": false, "videos": true, "pirate": 1}')`);
+  assert.deepEqual((await call(MODO, 'public.admin_me()')).alerts, { spots: false, videos: true, reports: false });
+});
+
+test('tableau de bord, communes et recherche', async () => {
+  const { db, as, call, id } = await team();
+  await db.exec(`update public.spots set published = true where id = '${id}'`);
+  await as('anon', null, `select public.record_event('${id}', 'view')`);
+  await as('anon', null, `select public.record_event('${id}', 'call')`);
+  const d = await call(READ, 'public.admin_dashboard(7)');
+  assert.deepEqual([d.days, d.spots, d.active, d.users, d.views, d.contacts, d.series.length], [7, 1, 14, 6, 1, 1, 7]);
+  assert.equal(d.top[0].id, id);
+  assert.equal((await call(READ, 'public.admin_dashboard(999)')).days, 7);
+  const communes = await call(READ, 'public.admin_communes()');
+  assert.deepEqual(communes.rows.find((r) => r.commune === 'Cocody'), { commune: 'Cocody', spots: 5, real: 1, pending: 0, views: 1 });
+  await db.exec(`update public.profiles set display_name = 'Aya' where id = '${B}'`);
+  const found = await call(READ, "public.admin_search('aya')");
+  assert.deepEqual(found.users.map((u) => u.id), [B]);
+  assert.deepEqual((await call(READ, "public.admin_search('tantie')")).spots.map((s) => s.id), [AWA]);
+  assert.deepEqual((await call(READ, "public.admin_search('%')")).spots, [], 'les jokers sont pris à la lettre');
 });

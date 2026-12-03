@@ -43,7 +43,7 @@ export default function Connexion() {
         <Pressable accessibilityRole="button" accessibilityLabel={signing ? 'J’ai déjà un compte' : 'Créer un compte'} disabled={busy} onPress={switchMode} style={styles.switch}>
           <Text style={styles.link}>{signing ? 'J’ai déjà un compte' : 'Créer un compte'}</Text>
         </Pressable>
-        <Text style={styles.legal}>En continuant, tu acceptes les conditions d’utilisation.</Text>
+        <Text style={styles.legal}>En continuant, tu acceptes les conditions d’utilisation et la politique de confidentialité.</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Lire les conditions" onPress={() => router.push('/conditions')} style={styles.read}>
           <Text style={styles.linkSmall}>Lire les conditions</Text>
         </Pressable>

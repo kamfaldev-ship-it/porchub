@@ -17,7 +17,7 @@ const ALL_WEEK = Array(7).fill({ open: 11, close: 23 });
 
 const RAW = {
   spot: {
-    id: 'v-1', name: 'Chez Test', type: 'maquis', commune: 'Cocody', address: 'Rue des tests', landmark: '', phone: '+2250700000009', hours: ALL_WEEK,
+    id: 'v-1', name: 'Chez Test', type: 'lounge', commune: 'Cocody', address: 'Rue des tests', landmark: '', phone: '+2250700000009', hours: ALL_WEEK,
     price_min: 1000, price_max: 6000, dishes: [{ name: 'Kédjenou', price: 4000 }, { name: 'Alloco', price: 1000 }],
     menu: [{ name: 'Alloco', price: 1000 }, { name: 'Kédjenou', price: 4000 }], published: true, closed_until: null, pending_identity: null, published_at: '2026-11-20T10:00:00Z',
   },

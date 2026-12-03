@@ -28,7 +28,7 @@ const find = (patch: Partial<Criteria>) => filterSpots(SPOTS, { ...NO_CRITERIA, 
 
 test('filtres : sans critère tout est rendu ; les types s’additionnent', () => {
   expect(find({})).toHaveLength(SPOTS.length);
-  expect([...new Set(find({ types: ['braise', 'maquis'] }).map((s) => s.type))].sort()).toEqual(['braise', 'maquis']);
+  expect([...new Set(find({ types: ['grill', 'lounge'] }).map((s) => s.type))].sort()).toEqual(['grill', 'lounge']);
 });
 
 test.each<[string, Partial<Criteria>, (s: Spot) => boolean]>([
@@ -51,7 +51,7 @@ test.each<[string, Partial<Criteria>, (s: Spot) => boolean]>([
 });
 
 test('les critères de groupes différents se cumulent, et sont comptés', () => {
-  const patch: Partial<Criteria> = { types: ['maquis'], communes: ['Cocody'] };
+  const patch: Partial<Criteria> = { types: ['lounge'], communes: ['Cocody'] };
   expect(find(patch).map((s) => s.id)).toEqual(['maquis-angre']);
   expect(activeCount({ ...NO_CRITERIA, ...patch, openNow: true })).toBe(3);
   expect(activeCount(NO_CRITERIA)).toBe(0);

@@ -1,11 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { SpotType } from '@/data/spots';
+import { TYPE_LABELS } from '@/data/logic';
+import { SPOT_TYPES, SpotType } from '@/data/spots';
 import { Icon } from '@/ui/Icon';
 import { ClusterBubble, SpotMarker } from '@/ui/Marker';
 import { Sheet } from '@/ui/Sheet';
 import { colors, fonts } from '@/ui/theme';
 
-const TYPES: [SpotType, string][] = [['four', 'Porc au four, restaurant'], ['maquis', 'Maquis'], ['braise', 'Porc braisé'], ['rue', 'Vendeur de rue'], ['boucher', 'Boucherie']];
+const TYPES: [SpotType, string][] = SPOT_TYPES.map((t) => [t, TYPE_LABELS[t]]);
 
 /** 05b · Légende de la carte */
 export function Legend({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -28,9 +29,9 @@ export function Legend({ visible, onClose }: { visible: boolean; onClose: () => 
       </View>
       <Text style={styles.kicker}>{"L'expression et les détails"}</Text>
       <View style={{ gap: 8 }}>
-        <Row icon={<SpotMarker type="maquis" size={34} />} label="Sourire : ouvert maintenant" />
-        <Row icon={<SpotMarker type="maquis" size={34} closed />} label="Endormi : fermé" />
-        <Row icon={<SpotMarker type="maquis" size={34} star />} label="Étoile dorée : parmi les mieux notés" />
+        <Row icon={<SpotMarker type="four" size={34} />} label="Sourire : ouvert maintenant" />
+        <Row icon={<SpotMarker type="four" size={34} closed />} label="Endormi : fermé" />
+        <Row icon={<SpotMarker type="four" size={34} star />} label="Étoile dorée : parmi les mieux notés" />
         <Row icon={<ClusterBubble count={12} size={34} />} label="Rond brun : 12 spots regroupés, touche pour zoomer" />
       </View>
     </Sheet>

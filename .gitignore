@@ -42,3 +42,10 @@ example
 /ios
 /android
 e2e/captures/
+e2e/captures-hd/
+e2e/captures-ip/
+dist-admin/
+dist-legal/
+
+# Identifiants des comptes de démonstration
+store/comptes-demo.md

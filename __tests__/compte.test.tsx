@@ -264,13 +264,23 @@ test('18 : sans compte, ni avis ni déconnexion, mais la commune et l’aide', a
   await start('/profil');
   for (const name of ['Se déconnecter', 'Supprimer mon compte', 'Mes avis']) expect(screen.queryByRole('button', { name })).toBeNull();
   await press('Aide');
-  expect(sees('[EMAIL DE SUPPORT]')).toBe(true);
+  expect(sees('Écris-nous à kamfal.dev@gmail.com. On te répond en français.')).toBe(true);
+  await press('Retour');
+  await press('Conditions d’utilisation');
+  expect(sees('Tolérance zéro')).toBe(true);
+  await press('Politique de confidentialité');
+  expect(sees('Ta position')).toBe(true);
+  expect(sees('Contact : kamfal.dev@gmail.com')).toBe(true);
+  await press('Retour');
+  await press('Retour');
+  await press('Confidentialité');
+  expect(sees('Supprimer ton compte')).toBe(true);
   await press('Retour');
   await press('Ma commune : Cocody');
   await press('Marcory');
   await press("C'est parti");
   expect(screen).toHavePathname('/accueil');
-  expect(screen.getByRole('button', { name: 'Voir Maquis Chez Nanan' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Voir Nanan Lounge' })).toBeTruthy();
 });
 
 test('18 : prénom, mode léger et déconnexion', async () => {

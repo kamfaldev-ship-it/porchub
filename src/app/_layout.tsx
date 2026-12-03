@@ -13,6 +13,7 @@ import { MeProvider } from '@/state/me';
 import { PreferencesProvider } from '@/state/preferences';
 import { SearchProvider } from '@/state/search';
 import { SpotsProvider } from '@/state/spots';
+import { TeamNotices } from '@/state/TeamNotices';
 import { VendorProvider } from '@/state/vendor';
 import { errorCode, ErrorScreen } from '@/states/ErrorScreen';
 import { OfflineGate } from '@/states/Offline';
@@ -51,6 +52,7 @@ export default function RootLayout() {
               <SearchProvider>
                 <StatusBar style="auto" />
                 <Stack screenOptions={{ headerShown: false }} />
+                <TeamNotices />
                 <OfflineGate />
               </SearchProvider>
             </AlertsProvider>

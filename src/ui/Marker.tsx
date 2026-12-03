@@ -2,6 +2,7 @@ import { Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import type { SpotType } from '@/data/spots';
 import { Icon } from './Icon';
+import { ACCESSORIES } from './accessories';
 import { SYMBOLS } from './symbols.generated';
 import { colors } from './theme';
 
@@ -11,7 +12,7 @@ type Props = { type: SpotType; closed?: boolean; star?: boolean; size?: number }
 export function SpotMarker({ type, closed, star, size = 44 }: Props) {
   const head = closed ? '#D9C9B2' : colors.orangeClair;
   const base = SYMBOLS['pig-nohat'].body.replace(/currentColor/g, head);
-  const hat: string = SYMBOLS[`acc-${type}`].body;
+  const hat = ACCESSORIES[type] ?? ACCESSORIES.four;
   const face = closed ? 'M62 106q10 10 20 0M118 106q10 10 20 0M94 168h12' : 'M62 108q10-13 20 0M118 108q10-13 20 0M88 166q12 10 24 0';
   const height = Math.round((size * 174) / 172);
   const xml = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 4 172 174"><g stroke="#fff" stroke-width="14" stroke-linejoin="round">${base}${hat}</g>${base}${hat}<path d="${face}" fill="none" stroke="#3A1A14" stroke-width="8" stroke-linecap="round"/></svg>`;

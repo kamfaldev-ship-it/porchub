@@ -85,6 +85,7 @@ function Parametres() {
           {me.blocked.length > 0 && <Row icon="x" label="Personnes bloquées" detail={String(me.blocked.length)} onPress={() => setPanel('bloques')} />}
           <Row icon="help" label="Aide" onPress={() => router.push('/aide')} />
           <Row icon="list" label="Conditions d’utilisation" onPress={() => router.push('/conditions')} />
+          <Row icon="lock" label="Confidentialité" onPress={() => router.push('/confidentialite')} />
           {PREVIEW && <Row icon="refresh" label="Écrans d’état (mode test)" onPress={() => router.push('/etats')} />}
           {me.session && (
             <Pressable accessibilityRole="button" accessibilityLabel="Se déconnecter" onPress={async () => {

@@ -51,7 +51,7 @@ export default function AccueilVendeur() {
                 <Path d="M0 78C60 60 100 96 170 82S280 60 330 74v20C270 84 230 108 160 104S50 90 0 102Z" fill="#CFE6EE" />
                 <Path d="M-5 34C80 44 150 18 335 40M90-5c-8 50 14 80 4 130M240-5c-10 40 12 90 0 130" stroke="#fff" strokeWidth="5" fill="none" />
               </Svg>
-              <View style={styles.marker}><SpotMarker type="braise" size={54} /></View>
+              <View style={styles.marker}><SpotMarker type="grill" size={54} /></View>
             </View>
             <View>
               <Text style={styles.spotName}>Chez Tantie Awa</Text>

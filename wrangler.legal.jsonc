@@ -1,0 +1,12 @@
+// Pages publiques de PorcHub : conditions, confidentialité, suppression de compte (liens demandés par Apple et Google).
+// Publié par `npm run deploy:legal`.
+{
+  "name": "porchub-legal",
+  "compatibility_date": "2026-12-03",
+  "assets": {
+    "directory": "./dist-legal",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

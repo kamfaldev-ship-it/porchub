@@ -30,7 +30,8 @@ export default function AideVendeur() {
   return (
     <VendorPage title="Aide" onBack={() => vendorBack('/vendeur/gestion/compte')}>
       <Text accessibilityRole="header" style={styles.heading}>{'Une question ?'}</Text>
-      <Text style={pageText.body}>On te répondra en français, par WhatsApp ou par téléphone.</Text>
+      <Text style={pageText.body}>On te répondra en français, par e-mail, WhatsApp ou téléphone.</Text>
+      <Btn label={`Écrire à ${SUPPORT.email}`} icon="msg" kind="dark" block onPress={() => Linking.openURL(`mailto:${SUPPORT.email}`).catch(() => toast.show(`Écris-nous à ${SUPPORT.email}`))} />
       <Btn label="Écrire sur WhatsApp" icon="msg" kind="wa" block onPress={() => contact(SUPPORT.whatsapp, (n) => `https://wa.me/${n.replace(/\D/g, '')}`)} />
       <Btn label={SUPPORT.phone ? `Appeler le ${fullPhone(SUPPORT.phone)}` : 'Appeler le support'} icon="phone" kind="outline" block onPress={() => contact(SUPPORT.phone, (n) => `tel:${n}`)} />
       <Toast message={toast.message} />

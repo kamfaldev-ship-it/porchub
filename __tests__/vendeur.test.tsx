@@ -12,7 +12,7 @@ const Location = jest.requireMock('expo-location');
 
 const PHONE = '0700000001';
 const COMPLETE: SpotDraft = {
-  ...EMPTY_DRAFT, name: 'Chez Test', type: 'maquis', commune: 'Cocody', address: 'Rue des tests',
+  ...EMPTY_DRAFT, name: 'Chez Test', type: 'lounge', commune: 'Cocody', address: 'Rue des tests',
   priceMin: '1500', priceMax: '6000', position: { latitude: 5.361, longitude: -3.981 },
 };
 
@@ -146,7 +146,7 @@ describe('écrans', () => {
 
     await press('Suivant');
     expect(sees('Choisis le type de ton spot.')).toBe(true);
-    await press('Maquis');
+    await press('Lounge & bar-grill');
     await press('Livraison');
     await press('Suivant');
     await wait();
@@ -167,7 +167,7 @@ describe('écrans', () => {
     await press('Envoyer mon spot');
     await wait(100);
     expect(spies.submitSpot).toHaveBeenCalledTimes(1);
-    expect(spies.submitSpot.mock.calls[0][0]).toMatchObject({ name: 'Chez Test', commune: 'Yopougon', type: 'maquis', delivery: true, priceMin: '2000', position: { latitude: 5.34, longitude: -4.07 } });
+    expect(spies.submitSpot.mock.calls[0][0]).toMatchObject({ name: 'Chez Test', commune: 'Yopougon', type: 'lounge', delivery: true, priceMin: '2000', position: { latitude: 5.34, longitude: -4.07 } });
     expect(await AsyncStorage.getItem('porchub.vendeur.v1')).toBeNull();
   });
 
@@ -241,7 +241,7 @@ describe('écrans', () => {
 });
 
 describe('un vrai spot tout neuf côté client', () => {
-  const fresh = parseSpot({ id: 'v-1', name: 'Chez Neuf', type: 'maquis', commune: 'Cocody', address: 'Rue neuve', latitude: 5.36, longitude: -3.987, rating: 0, reviews: 0, price_min: 1000, price_max: 2000, dishes: [], menu: null, hours: SPOTS[0].hours, equipments: [], phone: null, is_test: false })!;
+  const fresh = parseSpot({ id: 'v-1', name: 'Chez Neuf', type: 'lounge', commune: 'Cocody', address: 'Rue neuve', latitude: 5.36, longitude: -3.987, rating: 0, reviews: 0, price_min: 1000, price_max: 2000, dishes: [], menu: null, hours: SPOTS[0].hours, equipments: [], phone: null, is_test: false })!;
 
   test('la liste dit « Nouveau », jamais 0,0', async () => {
     online({ spots: async () => [fresh] });

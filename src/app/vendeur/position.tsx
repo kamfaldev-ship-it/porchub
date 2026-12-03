@@ -86,7 +86,7 @@ function Position({ draft }: { draft: SpotDraft }) {
       <View style={styles.map}>
         <PickMap camera={camera} onMove={move} />
         <View pointerEvents="none" style={styles.center}>
-          <View style={styles.pin}><SpotMarker type={draft.type ?? 'maquis'} size={64} /></View>
+          <View style={styles.pin}><SpotMarker type={draft.type ?? 'four'} size={64} /></View>
           <View style={styles.dot} />
         </View>
         <View pointerEvents="none" style={styles.tip}>

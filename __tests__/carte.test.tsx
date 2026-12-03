@@ -37,7 +37,7 @@ test('05 : le spot le plus proche de la commune est proposé', async () => {
 test('05 : la carte se centre sur la commune enregistrée', async () => {
   await AsyncStorage.setItem('porchub.preferences.v1', '{"commune":"Marcory","onboarded":true}');
   await start();
-  expect(screen.getByRole('button', { name: 'Voir Maquis Chez Nanan' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Voir Nanan Lounge' })).toBeTruthy();
 });
 
 test('05 : les filtres changent les marqueurs et se retirent', async () => {
@@ -146,7 +146,7 @@ test('« Autour de moi » : centre la carte sur la position', async () => {
   mockAnimate.mockClear();
   await press('Autour de moi');
   await waitFor(() => expect(mockAnimate).toHaveBeenCalledWith(expect.objectContaining({ latitude: 5.303 }), 350));
-  expect(screen.getByRole('button', { name: 'Voir Maquis Chez Nanan' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Voir Nanan Lounge' })).toBeTruthy();
 });
 
 test('« Autour de moi » : un refus ouvre l’écran 23', async () => {

@@ -43,7 +43,7 @@ export const BUDGETS = [
 ] as const;
 export type Budget = (typeof BUDGETS)[number]['label'];
 export const RATINGS = [{ label: 'Toutes', value: 0 }, { label: '3 +', value: 3 }, { label: '4 +', value: 4 }, { label: '4,5 +', value: 4.5 }] as const;
-export const TYPE_LABELS: Record<SpotType, string> = { maquis: 'Maquis', four: 'Restaurant', rue: 'Vendeur de rue', braise: 'Porc braisé', boucher: 'Boucherie' };
+export const TYPE_LABELS: Record<SpotType, string> = { four: 'Restaurant', grill: 'Rôtisserie & grill', lounge: 'Lounge & bar-grill', boucher: 'Boucherie-charcuterie', traiteur: 'Traiteur & événements' };
 
 export type Criteria = {
   maxDistance: number | null;

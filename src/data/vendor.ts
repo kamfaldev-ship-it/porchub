@@ -4,10 +4,11 @@ import type { LatLng } from './logic';
 import type { DayHours, SpotType } from './spots';
 
 export const VENDOR_TYPES = [
-  { type: 'maquis', label: 'Maquis' },
   { type: 'four', label: 'Restaurant' },
-  { type: 'rue', label: 'Vendeur de rue' },
-  { type: 'boucher', label: 'Boucherie' },
+  { type: 'grill', label: 'Rôtisserie & grill' },
+  { type: 'lounge', label: 'Lounge & bar-grill' },
+  { type: 'boucher', label: 'Boucherie-charcuterie' },
+  { type: 'traiteur', label: 'Traiteur & événements' },
 ] as const;
 export type VendorType = Extract<SpotType, (typeof VENDOR_TYPES)[number]['type']>;
 

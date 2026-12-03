@@ -11,7 +11,8 @@ const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const problems = [];
 await mkdir('e2e/captures', { recursive: true });
 
-for (const [label, viewport] of Object.entries(SIZES)) {
+// ROBOT=admin : seulement l'administration (pour aller vite pendant le travail).
+for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entries(SIZES)) {
   const context = await browser.newContext({ viewport, permissions: ['geolocation'], geolocation: { latitude: 5.35, longitude: -3.99 } });
   const page = await context.newPage();
   // Filet de sécurité : le robot ne doit jamais joindre un vrai projet Supabase.
@@ -66,7 +67,7 @@ for (const [label, viewport] of Object.entries(SIZES)) {
   const selected = await page.locator('[aria-selected="true"]').allInnerTexts();
   if (selected.join() !== 'Marcory') problems.push(`[${label}] sélection de commune incorrecte : ${selected}`);
   await button("C'est parti").click(); await at('/accueil');
-  if (!(await button('Voir Maquis Chez Nanan').count())) problems.push(`[${label}] la carte n'est pas centrée sur la commune choisie`);
+  if (!(await button('Voir Nanan Lounge').count())) problems.push(`[${label}] la carte n'est pas centrée sur la commune choisie`);
   await shot('05-carte');
   await carte(page, { button, at, shot, label });
   await liste(page, { button, at, shot, label, viewport }).catch(async (e) => {
@@ -94,6 +95,193 @@ for (const [label, viewport] of Object.entries(SIZES)) {
   await partage(viewport, label);
   await vendeur(viewport, label);
 }
+await administration();
+
+/** Administration (écrans 01 à 19, sans le 10) : ordinateur 1440×900, faux serveur uniquement. */
+async function administration() {
+  const label = 'admin';
+  const viewport = { width: 1440, height: 900 };
+  const check = (ok, message) => ok || problems.push(`[${label}] ${message}`);
+  supabase.users.clear();
+  Object.assign(supabase.db, { reviews: [], reports: [], vendorSpots: [], videos: [], notices: [], adminLog: [] });
+  supabase.db.admins.clear(); supabase.db.suspended.clear(); supabase.db.broken.clear(); supabase.db.slow.clear();
+  const at0 = '2026-11-26T10:00:00Z';
+  const person = (n, name) => {
+    const u = { id: `00000000-0000-0000-0000-0000000009${n}`, phone: `22507000000${n}`, password: 'motdepasse1', name, created_at: at0, last_sign_in_at: at0 };
+    supabase.users.set(u.phone, u);
+    return u;
+  };
+  const boss = person('90', 'Kamfal');
+  const vendor = person('91', 'Koffi');
+  const client = person('92', 'Awa');
+  person('93', 'Moussa');
+  supabase.db.admins.set(boss.id, { role: 'admin', alerts: { spots: true, videos: true, reports: true } });
+  const model = (await import('../src/data/spots.ts')).SPOTS[0];
+  supabase.db.vendorSpots.push({ id: 'v-admin', owner: vendor.id, name: 'Chez Koffi', type: 'four', commune: 'Yopougon', address: 'Rue 12, Sideci', landmark: 'Face à la pharmacie', latitude: 5.34, longitude: -4.07, hours: model.hours, price_min: 1500, price_max: 3000, dishes: [{ name: 'Porc au four', price: 2000 }], phone: '+2250700000091', published: false, refusal: '', submitted_at: at0 });
+  supabase.db.videos.push({ id: 'vid-admin', owner: vendor.id, spot_id: 'v-admin', path: `${vendor.id}/four.mp4`, caption: 'Le four du soir', duration: 22, status: 'pending', refusal: '', created_at: at0 });
+  supabase.db.reviews.push({ id: 'rev-admin', user_id: client.id, spot_id: 'tantie-awa', stars: 1, body: 'Une arnaque, trop cher pour ce que c’est', commune: 'Cocody', updated_at: at0 });
+  supabase.db.reviews.push({ id: 'rev-admin2', user_id: client.id, spot_id: 'chez-nanan', stars: 2, body: 'Service lent', commune: 'Cocody', updated_at: at0 });
+  supabase.db.reports.push({ id: 'rep-admin', review_id: 'rev-admin2', spot_id: 'chez-nanan', reason: 'Propos insultants', status: 'open', created_at: at0, reporter_id: vendor.id });
+
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  await context.route(/\.supabase\.co/, (r) => { problems.push(`[${label}] requête vers un vrai projet Supabase`); return r.abort(); });
+  await context.addInitScript(() => {
+    window.Notification = class { static get permission() { return 'granted'; } static async requestPermission() { return 'granted'; } constructor() {} };
+  });
+  const page = await context.newPage();
+  await page.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  page.on('pageerror', (e) => problems.push(`[${label}] erreur JS ${e.message}`));
+  // Panne voulue (Communes) et vidéo d'essai sans fichier.
+  const broken = (url) => url.includes('/rpc/admin_communes') || url.includes('/storage/v1/object/sign/videos/') || url.includes(`:${FAKE_PORT}/auth/v1/`);
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !(m.text().startsWith('Failed to load resource') && broken(m.location().url)) && problems.push(`[${label}] console ${m.text()} ${m.location().url}`));
+  const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');
+  const link = (name) => page.getByRole('link', { name, exact: true }).locator('visible=true');
+  const field = (name) => page.getByLabel(name, { exact: true }).locator('visible=true');
+  const pause = (ms = 900) => page.waitForTimeout(ms);
+  const sees = async (t) => (await page.getByText(t).locator('visible=true').count()) > 0;
+  const go = async (path) => { await page.goto(`${server.url}${path}`); await pause(1500); };
+  const shot = async (name) => {
+    await pause(400);
+    await page.screenshot({ path: `e2e/captures/${label}-${name}.png` });
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 0) problems.push(`[${label}] ${name} : débordement horizontal de ${wide}px`);
+    const modal = page.getByRole('alert').filter({ has: page.getByRole('button') }).locator('visible=true');
+    const scope = (await modal.count()) ? modal.last() : page;
+    for (const b of await scope.getByRole('button').locator('visible=true').all()) {
+      const box = await b.boundingBox();
+      if (!box) continue;
+      if (box.height < 31.5 || box.width < 31.5) problems.push(`[${label}] ${name} : « ${await b.getAttribute('aria-label')} » trop petit (${Math.round(box.width)}×${Math.round(box.height)})`);
+    }
+  };
+  const login = async (number) => {
+    await field('Ton numéro de téléphone').fill(number);
+    await field('Mot de passe').fill('motdepasse1');
+    await button('Se connecter').click(); await pause(2000);
+  };
+
+  try {
+    // 01 · Connexion ; un compte hors équipe est refusé.
+    await go('/admin');
+    await shot('a01-connexion');
+    await login('0700000092');
+    check(await sees('Accès réservé à l’équipe PorcHub.'), 'un compte hors équipe entre dans l’administration');
+    await button('Se déconnecter').click(); await pause(1500);
+    await login('0700000090');
+
+    // 02 · Tableau de bord.
+    check(await sees('Tableau de bord'), 'tableau de bord absent après connexion');
+    await shot('a02-tableau');
+    await page.getByRole('radio', { name: '30 jours' }).click(); await pause(1200);
+    check(await sees('Source : inscriptions vendeurs · 30 j'), 'la période ne change pas');
+
+    // 03, 13, 14, 18 · Restaurants.
+    supabase.db.slow.add('admin_spots');
+    await link('Restaurants').click(); await pause(500);
+    await shot('a13-chargement');
+    supabase.db.slow.clear();
+    await pause(2000);
+    await shot('a03-restaurants');
+    check(await sees('Chez Koffi'), 'le restaurant en attente n’est pas listé');
+    await field('Nom ou commune').fill('zzzz'); await pause();
+    await shot('a14-aucun-resultat');
+    await button('Effacer les filtres').click(); await pause();
+    await page.getByRole('checkbox', { name: 'Sélectionner Chez Koffi' }).click();
+    await page.getByRole('checkbox', { name: `Sélectionner ${model.name}` }).click(); await pause();
+    await shot('a18-selection');
+    await page.getByRole('checkbox', { name: 'Sélectionner Chez Koffi' }).click();
+    await page.getByRole('checkbox', { name: `Sélectionner ${model.name}` }).click(); await pause();
+
+    // 04, 19 · Fiche restaurant : validation.
+    await button('Chez Koffi').click(); await pause(1500);
+    await shot('a04-restaurant');
+    await button('Valider').first().click(); await pause(1500);
+    check(supabase.db.vendorSpots[0].published, 'la validation n’a pas publié le restaurant');
+    await shot('a19-succes');
+
+    // 05, 15 · Vidéos.
+    await link('Contenus').click(); await pause(1500);
+    await shot('a05-videos');
+    await button('Approuver').click(); await pause(1500);
+    check(supabase.db.videos[0].status === 'approved', 'la vidéo n’est pas approuvée');
+    await shot('a15-rien-a-moderer');
+
+    // 06 · Avis (mot sensible).
+    await page.getByRole('tab', { name: 'Avis' }).click(); await pause(1500);
+    check(await sees('Une arnaque, trop cher pour ce que c’est'), 'l’avis avec un mot sensible n’est pas à vérifier');
+    await shot('a06-avis');
+
+    // 07 · Signalements : « Avertir » envoie un message dans l'application.
+    await page.getByRole('tab', { name: 'Signalements' }).click(); await pause(1500);
+    await shot('a07-signalements');
+    await button('Avertir l’auteur').click(); await pause();
+    await field('Message').fill('Merci de rester courtois dans tes avis.');
+    await button('Envoyer').click(); await pause(1500);
+    check(supabase.db.notices.some((n) => n.user_id === client.id), 'l’avertissement n’est pas envoyé');
+
+    // 08, 09, 17 · Utilisateurs.
+    await link('Utilisateurs').click(); await pause(1500);
+    await shot('a08-utilisateurs');
+    await button('Awa').click(); await pause(1500);
+    await shot('a09-utilisateur');
+    await button('Supprimer').click(); await pause();
+    await shot('a17-suppression');
+    check(await button('Supprimer définitivement').isDisabled(), 'la suppression ne demande pas SUPPRIMER');
+    await button('Annuler').click(); await pause();
+    await button('Afficher le numéro').click(); await pause();
+    await field('Raison de la consultation').fill('Litige signalé par un vendeur');
+    await button('Afficher').click(); await pause(1200);
+    check(await sees('+2250700000092'), 'le numéro n’est pas affiché après la raison');
+
+    // 11, 16 · Communes, puis panne du serveur.
+    await link('Communes').click(); await pause(1500);
+    await shot('a11-communes');
+    supabase.db.broken.add('admin_communes');
+    await page.reload(); await pause(2000);
+    await shot('a16-erreur');
+    supabase.db.broken.clear();
+    await button('Réessayer').click(); await pause(1500);
+    check(await sees('Densité minimale :'), 'la page Communes ne revient pas après « Réessayer »');
+
+    // 12 · Paramètres : équipe, motifs.
+    await link('Paramètres').click(); await pause(1500);
+    await shot('a12-parametres');
+    await button('Inviter un membre').click(); await pause();
+    await field('Numéro de téléphone').fill('0700000093');
+    await button('Ajouter à l’équipe').click(); await pause(1500);
+    check([...supabase.db.admins.values()].some((a) => a.role === 'moderator'), 'l’invitation n’ajoute pas le membre');
+    await button('Ajouter un motif').click(); await pause();
+    await page.keyboard.type('Son trop faible'); await page.keyboard.press('Enter'); await pause(1200);
+    check(supabase.db.settings.refusal_reasons.includes('Son trop faible'), 'le motif ajouté n’est pas enregistré');
+
+    // Recherche globale.
+    await field('Rechercher un restaurant, un utilisateur, un avis').fill('Koffi'); await pause(1500);
+    check(await sees('Chez Koffi'), 'la recherche ne trouve pas le restaurant');
+  } catch (e) {
+    await page.screenshot({ path: 'e2e/captures/echec.png' });
+    problems.push(`[${label}] arrêt sur ${new URL(page.url()).pathname} : ${e.message.split('\n')[0]}`);
+  }
+  await context.close();
+
+  // L'auteur averti voit le message à l'ouverture de l'application, une seule fois.
+  const phone = await browser.newContext({ viewport: SIZES.standard });
+  const app = await phone.newPage();
+  await app.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  app.on('pageerror', (e) => problems.push(`[${label}] application : erreur JS ${e.message}`));
+  await app.goto(`${server.url}/connexion`); await app.waitForTimeout(1500);
+  await app.getByLabel('Ton numéro de téléphone', { exact: true }).fill('0700000092');
+  await app.getByLabel('Mot de passe', { exact: true }).fill('motdepasse1');
+  await app.getByRole('button', { name: 'Se connecter', exact: true }).click(); await app.waitForTimeout(2500);
+  check((await app.getByText('Merci de rester courtois dans tes avis.').count()) > 0, 'le message de l’équipe ne s’affiche pas dans l’application');
+  await app.screenshot({ path: `e2e/captures/${label}-message-equipe.png` });
+  await app.getByRole('button', { name: 'J’ai compris', exact: true }).click().catch(() => {}); await app.waitForTimeout(1000);
+  check(supabase.db.notices.every((n) => n.seen_at), 'le message n’est pas marqué comme lu');
+
+  // Sur téléphone, l'administration renvoie vers un ordinateur.
+  await app.goto(`${server.url}/admin`); await app.waitForTimeout(1500);
+  check((await app.getByText('Ouvre l’administration sur un ordinateur.').count()) > 0, 'l’administration s’ouvre sur un téléphone');
+  await app.screenshot({ path: `e2e/captures/${label}-telephone.png` });
+  await phone.close();
+}
 
 /** Écrans 05, 05b, 06 : touche chaque commande de la carte. */
 async function carte(page, { button, at, shot, label }) {
@@ -104,7 +292,7 @@ async function carte(page, { button, at, shot, label }) {
 
   // Aucune commande de la carte ne doit en recouvrir une autre.
   const boxes = [];
-  for (const n of ['Rechercher', 'Filtres', 'Légende', 'Liste', 'Zoom avant', 'Zoom arrière', 'Autour de moi', 'Voir Maquis Chez Nanan']) boxes.push([n, await button(n).boundingBox()]);
+  for (const n of ['Rechercher', 'Filtres', 'Légende', 'Liste', 'Zoom avant', 'Zoom arrière', 'Autour de moi', 'Voir Nanan Lounge']) boxes.push([n, await button(n).boundingBox()]);
   for (const [i, [a, x]] of boxes.entries())
     for (const [b, y] of boxes.slice(i + 1))
       check(!(x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height), `« ${a} » chevauche « ${b} »`);
@@ -117,11 +305,11 @@ async function carte(page, { button, at, shot, label }) {
   await shot('05-carte-cocody');
 
   const all = await markers();
-  for (const f of ['Ouvert maintenant', 'Braisé', 'Maquis', 'Livraison']) { await button(f).click(); await button(f).click(); }
+  for (const f of ['Ouvert maintenant', 'Grill', 'Lounge', 'Livraison']) { await button(f).click(); await button(f).click(); }
   check((await markers()) === all, 'les filtres activés puis retirés ne rendent pas les mêmes marqueurs');
-  await button('Braisé').click();
-  check((await markers()) < all, 'le filtre Braisé ne réduit pas les marqueurs');
-  await button('Braisé').click();
+  await button('Grill').click();
+  check((await markers()) < all, 'le filtre Grill ne réduit pas les marqueurs');
+  await button('Grill').click();
 
   await button('Zoom arrière').click(); await button('Zoom arrière').click();
   const groups = page.getByRole('button', { name: /spots regroupés/ });
@@ -212,7 +400,7 @@ async function liste(page, { button, at, shot, label, viewport }) {
   for (const c of ['Climatisé', 'Terrasse']) await button(c).click();
   check(await button('Aucun spot').isDisabled(), 'le bouton reste actif sans résultat');
   await button('Réinitialiser').click();
-  await button('Maquis').click(); await button('Cocody').click(); await pause(); await shot('10-filtres-actifs');
+  await button('Lounge & bar-grill').click(); await button('Cocody').click(); await pause(); await shot('10-filtres-actifs');
   await button('Voir 1 spot').click(); await at('/liste'); await shot('09-liste-filtree');
   check(await sees('1 spot · Cocody'), 'le filtre n’est pas appliqué à la liste');
   await button('Filtres (actifs)').click(); await at('/filtres');
@@ -579,7 +767,7 @@ async function vendeur(viewport, label) {
 
   await button('Suivant').click(); await pause(300);
   check(await sees('Écris le nom de ton spot.'), 'un nom vide passe');
-  await field('Nom du spot').fill('Maquis du Robot');
+  await field('Nom du spot').fill('Lounge du Robot');
   await button('Choisir la commune').click(); await pause();
   await shot('v04-communes');
   await button('Cocody').click(); await pause();
@@ -599,7 +787,7 @@ async function vendeur(viewport, label) {
   // Un double toucher ne doit pas empiler deux écrans.
   await button('Retour').click(); await at('/vendeur/horaires');
   await button('Suivant').click(); await at('/vendeur/service');
-  await button('Maquis').click(); await button('À emporter').click();
+  await button('Lounge & bar-grill').click(); await button('À emporter').click();
   await shot('v06-service');
   await button('Suivant').click(); await at('/vendeur/prix');
   await field('De (en F)').fill('9000'); await field('À (en F)').fill('2000');
@@ -612,7 +800,7 @@ async function vendeur(viewport, label) {
 
   // Fermer puis rouvrir : la saisie est gardée.
   await go('/vendeur/spot');
-  check((await field('Nom du spot').inputValue()) === 'Maquis du Robot', 'la saisie est perdue au rechargement');
+  check((await field('Nom du spot').inputValue()) === 'Lounge du Robot', 'la saisie est perdue au rechargement');
   await go('/vendeur/prix');
   await button('Suivant').click(); await at('/vendeur/position'); await shot('v08-carte');
   await button('Envoyer mon spot').click(); await pause(300);
@@ -625,12 +813,12 @@ async function vendeur(viewport, label) {
   await button('Envoyer mon spot').dblclick(); await at('/vendeur/mon-spot'); await pause(800);
   const sent = supabase.db.vendorSpots[0];
   check(supabase.db.vendorSpots.length === 1, `${supabase.db.vendorSpots.length} spots envoyés après un double toucher`);
-  check(sent?.name === 'Maquis du Robot' && sent.phone === '+2250500000044' && sent.hours[5].close === 26 && sent.takeaway === true && sent.price_max === 5000 && Math.abs(sent.latitude - 5.35) < 0.001, `informations envoyées incorrectes : ${JSON.stringify(sent)}`);
+  check(sent?.name === 'Lounge du Robot' && sent.phone === '+2250500000044' && sent.hours[5].close === 26 && sent.takeaway === true && sent.price_max === 5000 && Math.abs(sent.latitude - 5.35) < 0.001, `informations envoyées incorrectes : ${JSON.stringify(sent)}`);
   check(await sees('Bravo, c’est envoyé !'), 'pas de confirmation d’envoi');
   await shot('v-envoye');
   await button('Retour').click(); await at('/profil');
   await go('/liste');
-  check(!(await sees('Maquis du Robot')), 'un spot non approuvé est visible');
+  check(!(await sees('Lounge du Robot')), 'un spot non approuvé est visible');
 
   // Refus, correction, renvoi.
   sent.refusal = 'Adresse à préciser';
@@ -650,12 +838,12 @@ async function vendeur(viewport, label) {
   check(await sees('Ton spot est en ligne !'), 'la mise en ligne n’est pas annoncée');
   await shot('v-en-ligne');
   await button('Voir ma fiche').click(); await pause(1500);
-  check((await sees('Maquis du Robot')) && (await sees('Pas encore de photo ni de vidéo')), 'la fiche du nouveau spot est incorrecte');
+  check((await sees('Lounge du Robot')) && (await sees('Pas encore de photo ni de vidéo')), 'la fiche du nouveau spot est incorrecte');
   await shot('v-fiche');
   await button('Horaires, menu et infos').click(); await pause();
   check(await sees('+225\u00a005\u00a000\u00a000\u00a000\u00a044'), 'le numéro pour les clients manque ou est mal présenté');
   await go('/liste');
-  check((await sees('Maquis du Robot')) && (await sees('Nouveau')), 'le spot approuvé manque dans la liste');
+  check((await sees('Lounge du Robot')) && (await sees('Nouveau')), 'le spot approuvé manque dans la liste');
   await gestion();
   await context.close();
   // Les scénarios suivants comptent les spots d'essai : on retire celui du robot.
@@ -816,11 +1004,11 @@ async function vendeur(viewport, label) {
     await videos();
     await tab('Ma fiche').click(); await at('/vendeur/gestion/fiche');
 
-    await button('Nom, commune, adresse : Maquis du Robot').click(); await at('/vendeur/gestion/coordonnees');
-    await field('Nom du spot').fill('Maquis Rebaptisé');
+    await button('Nom, commune, adresse : Lounge du Robot').click(); await at('/vendeur/gestion/coordonnees');
+    await field('Nom du spot').fill('Lounge Rebaptisé');
     await shot('v-coordonnees');
     await button('Envoyer pour vérification').click(); await at('/vendeur/gestion/fiche');
-    check(spot.pending_identity?.name === 'Maquis Rebaptisé' && spot.name === 'Maquis du Robot', 'le changement de nom doit attendre la vérification');
+    check(spot.pending_identity?.name === 'Lounge Rebaptisé' && spot.name === 'Lounge du Robot', 'le changement de nom doit attendre la vérification');
     check(await sees('En vérification'), 'l’attente de vérification n’est pas signalée');
 
     await tab('Avis').click(); await at('/vendeur/gestion/avis'); await shot('v18-avis');
@@ -831,7 +1019,7 @@ async function vendeur(viewport, label) {
     await button('Merci pour ton avis !').click();
     await shot('v19-reponse');
     await button('Publier la réponse').dblclick(); await at('/vendeur/gestion/avis');
-    check(supabase.db.reviews.filter((r) => r.reply === 'Merci pour ton avis !').length === 1 && (await sees('Réponse de Maquis du Robot')), 'la réponse n’est pas publiée');
+    check(supabase.db.reviews.filter((r) => r.reply === 'Merci pour ton avis !').length === 1 && (await sees('Réponse de Lounge du Robot')), 'la réponse n’est pas publiée');
     await shot('v18-avec-reponse');
     const reports = supabase.db.reports.length;
     await page.getByRole('button', { name: /^Signaler l’avis de/ }).locator('visible=true').nth(1).click(); await at('/vendeur/gestion/signaler');
@@ -939,6 +1127,17 @@ for (const [label, name] of [['01 Landing vendeur', 'v01'], ['02 Inscription · 
   const el = ref.locator(`[data-screen-label="${label}"]`);
   if (await el.count()) await el.screenshot({ path: `e2e/captures/maquette-${name}.png` });
   else console.log('maquette indisponible :', label);
+}
+
+for (const [file, screens] of [['PorcHub%20Admin.dc.html', ['01 Connexion admin', '02 Tableau de bord', '03 Restaurants · Liste', '04 Restaurant · Détail']], ['PorcHub%20Admin%202.dc.html', ['05 Contenus · Vidéos', '06 Contenus · Avis', '07 Contenus · Signalements', '08 Utilisateurs · Liste', '09 Utilisateur · Fiche', '11 Communes · Carte et densité', '12 Paramètres']], ['PorcHub%20Admin%203.dc.html', ['13 État · Chargement (squelettes)', '14 État · Aucun résultat', '15 État · Rien à modérer', '16 État · Erreur', '17 État · Confirmation avant suppression', '18 État · Sélection multiple', '19 État · Notification de succès']]]) {
+  await ref.goto(`${mock.url}/${file}`);
+  await ref.locator(`[data-screen-label="${screens[0]}"]`).waitFor({ timeout: 20000 }).catch(() => {});
+  await ref.waitForTimeout(3000);
+  for (const name of screens) {
+    const el = ref.locator(`[data-screen-label="${name}"]`);
+    if (await el.count()) await el.screenshot({ path: `e2e/captures/maquette-a${name.slice(0, 2)}.png` });
+    else console.log('maquette indisponible :', name);
+  }
 }
 
 await browser.close();

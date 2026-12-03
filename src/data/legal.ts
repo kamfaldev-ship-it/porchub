@@ -1,0 +1,116 @@
+/**
+ * Conditions d'utilisation et politique de confidentialité : une seule source,
+ * affichée dans l'application et publiée sur la page web publique (scripts/deploy-legal.mjs).
+ * Premier jet à faire relire par un juriste avant le lancement.
+ */
+export type LegalSection = { heading: string; body: string };
+
+export const LEGAL = {
+  editors: 'Falikou Kamagaté et Marc Assaré',
+  place: 'Abidjan, Côte d’Ivoire',
+  email: 'kamfal.dev@gmail.com',
+  updated: '3 décembre 2026',
+  site: 'https://porchub-legal.kamfal.workers.dev',
+};
+
+export const CONDITIONS: LegalSection[] = [
+  {
+    heading: 'Qui sommes-nous',
+    body: `PorcHub est une application gratuite qui aide à trouver les restaurants, rôtisseries, lounges, boucheries-charcuteries et traiteurs spécialisés dans le porc à Abidjan. Elle est éditée par ${LEGAL.editors}, personnes physiques, ${LEGAL.place}. Contact : ${LEGAL.email}.`,
+  },
+  {
+    heading: 'Accepter ces conditions',
+    body: 'En utilisant PorcHub, tu acceptes ces conditions. Tu peux consulter les spots sans compte. Pour écrire un avis ou inscrire un établissement, il faut un compte (numéro de téléphone et mot de passe). Si tu as moins de 18 ans, utilise PorcHub avec l’accord d’un parent.',
+  },
+  {
+    heading: 'Ton compte',
+    body: 'Tu es responsable de ton mot de passe et de ce qui est publié depuis ton compte. Un compte par personne ; un établissement par compte vendeur. Tu peux supprimer ton compte à tout moment depuis le profil (« Supprimer mon compte ») ou en nous écrivant.',
+  },
+  {
+    heading: 'Ce que tu publies',
+    body: 'Les avis, réponses, vidéos et informations que tu publies doivent être vrais, respectueux et t’appartenir. Tu nous autorises à les afficher dans PorcHub, gratuitement et tant qu’ils sont en ligne. Tu peux les modifier ou les supprimer à tout moment.',
+  },
+  {
+    heading: 'Tolérance zéro',
+    body: 'Sont interdits : insultes, harcèlement, propos haineux ou discriminatoires, contenus sexuels ou violents, faux avis, publicité ou spam, informations trompeuses sur un établissement, et tout contenu illégal. Nous retirons ces contenus et pouvons suspendre ou supprimer le compte de leur auteur, sans préavis.',
+  },
+  {
+    heading: 'Signaler et bloquer',
+    body: 'Chaque avis et chaque établissement peuvent être signalés depuis l’application, et tu peux bloquer l’auteur d’un avis. L’équipe examine les signalements et retire les contenus contraires à ces conditions dans les 24 heures.',
+  },
+  {
+    heading: 'Établissements',
+    body: 'Chaque établissement est vérifié par l’équipe avant d’apparaître, ainsi que chaque vidéo. Le vendeur reste seul responsable de ses informations (adresse, horaires, prix, plats) et de ce qu’il sert. Les prix affichés sont indicatifs ; PorcHub ne vend rien et ne prend aucune commande ni aucun paiement.',
+  },
+  {
+    heading: 'Alcool',
+    body: 'Certains établissements (lounges, bars-grills) servent de l’alcool. Sa vente est réservée aux personnes majeures. L’abus d’alcool est dangereux pour la santé.',
+  },
+  {
+    heading: 'Notre responsabilité',
+    body: 'Nous faisons de notre mieux pour que les informations soient justes et que l’application fonctionne, sans pouvoir le garantir à tout moment. Les avis reflètent l’opinion de leurs auteurs. PorcHub n’est pas responsable des relations entre un client et un établissement.',
+  },
+  {
+    heading: 'Changements',
+    body: 'Nous pouvons faire évoluer PorcHub et ces conditions. En cas de changement important, nous te prévenons dans l’application. Ces conditions sont régies par le droit ivoirien.',
+  },
+];
+
+export const CONFIDENTIALITE: LegalSection[] = [
+  {
+    heading: 'Responsables',
+    body: `Les données sont traitées par ${LEGAL.editors}, éditeurs de PorcHub, ${LEGAL.place}, conformément à la loi ivoirienne n° 2013-450 relative à la protection des données à caractère personnel. Contact : ${LEGAL.email}.`,
+  },
+  {
+    heading: 'Sans compte',
+    body: 'Tu peux consulter les spots sans rien nous donner. Tes favoris et tes réglages restent alors sur ton téléphone.',
+  },
+  {
+    heading: 'Ton compte',
+    body: 'Pour créer un compte, nous gardons ton numéro de téléphone, ton mot de passe (chiffré : personne ne peut le lire, même pas nous), le prénom que tu choisis, la date de création et la date de ta dernière connexion. Ton numéro n’est jamais montré aux autres utilisateurs.',
+  },
+  {
+    heading: 'Ce que tu publies',
+    body: 'Tes avis (note, critères, texte, commune) et ton prénom sont visibles par tous. Nous gardons aussi tes listes de favoris, les personnes que tu as bloquées et les signalements que tu envoies.',
+  },
+  {
+    heading: 'Si tu es vendeur',
+    body: 'Les informations de ton établissement (nom, adresse, position sur la carte, horaires, prix, plats, vidéos et le numéro « pour les clients ») sont publiques une fois validées. Les vues, appels, itinéraires et favoris de ton établissement sont comptés de façon anonyme, sans savoir qui les a faits.',
+  },
+  {
+    heading: 'Ta position',
+    body: 'Si tu l’autorises, ta position sert à afficher les spots proches et les distances. Elle reste sur ton téléphone : elle n’est jamais envoyée ni enregistrée sur nos serveurs. Tu peux retirer l’autorisation dans les réglages du téléphone.',
+  },
+  {
+    heading: 'Caméra, micro et galerie',
+    body: 'Ils servent seulement aux vendeurs, pour filmer ou choisir la vidéo de leur établissement, et seulement quand ils le demandent.',
+  },
+  {
+    heading: 'Notifications',
+    body: 'Les alertes sont créées sur ton téléphone. Nous ne recevons aucun identifiant de notification. Tu peux les couper dans le profil ou dans les réglages du téléphone.',
+  },
+  {
+    heading: 'Pas de publicité, pas de revente',
+    body: 'PorcHub n’affiche aucune publicité, n’utilise aucun outil de pistage et ne vend ni ne loue tes données. Elles servent uniquement à faire fonctionner l’application, à modérer les contenus et à assurer la sécurité.',
+  },
+  {
+    heading: 'Où sont tes données',
+    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes, vidéos) et Cloudflare (site et fichiers), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
+  },
+  {
+    heading: 'Combien de temps',
+    body: 'Tant que ton compte existe. Quand tu le supprimes, ton compte, ton profil, tes avis, tes listes, tes blocages, ton établissement et ses vidéos sont effacés tout de suite ; tes signalements restent, mais sans lien avec toi.',
+  },
+  {
+    heading: 'Tes droits',
+    body: `Tu peux consulter, corriger ou effacer tes données, et t’opposer à leur traitement. Le plus simple : modifier ton profil, tes avis ou supprimer ton compte dans l’application. Sinon, écris à ${LEGAL.email} depuis ton numéro ou en l’indiquant : nous répondons sous 30 jours. Tu peux aussi saisir l’ARTCI (Autorité de Régulation des Télécommunications/TIC de Côte d’Ivoire).`,
+  },
+  {
+    heading: 'Supprimer ton compte',
+    body: `Dans l’application : Profil, puis « Supprimer mon compte ». Sans l’application : écris à ${LEGAL.email} avec ton numéro de téléphone, en objet « Suppression de compte » ; c’est fait sous 7 jours.`,
+  },
+  {
+    heading: 'Changements',
+    body: `Cette politique peut évoluer ; la date de mise à jour est indiquée en bas. Dernière mise à jour : ${LEGAL.updated}.`,
+  },
+];

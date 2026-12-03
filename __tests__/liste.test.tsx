@@ -59,15 +59,15 @@ test('10 : les filtres ne s’appliquent qu’avec « Voir … », et la pastill
   await start();
   expect(screen.queryByTestId('filtres-actifs')).toBeNull();
   await press('Filtres');
-  await press('Maquis');
+  await press('Lounge & bar-grill');
   await press('Cocody');
   expect(screen.getByRole('button', { name: 'Voir 1 spot' })).toBeTruthy();
   await press('Fermer');
   expect(screen.getByText(`${SPOTS.length} spots · Cocody`)).toBeTruthy();
 
   await press('Filtres');
-  expect(screen.getByRole('button', { name: 'Maquis' })).not.toBeSelected();
-  await press('Maquis');
+  expect(screen.getByRole('button', { name: 'Lounge & bar-grill' })).not.toBeSelected();
+  await press('Lounge & bar-grill');
   await press('Cocody');
   await press('Voir 1 spot');
   expect(screen).toHavePathname('/liste');
@@ -141,9 +141,9 @@ test('11 : l’historique est limité à 5, sans doublon', async () => {
 test('12 : onglets de résultats, et un plat ouvre la liste filtrée', async () => {
   await start('/recherche');
   await press('Choukouya');
-  expect(screen.getByRole('button', { name: 'Voir Maquis d’Angré' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Voir Le Lounge d’Angré' })).toBeTruthy();
   await press('Plats');
-  expect(screen.queryByRole('button', { name: 'Voir Maquis d’Angré' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Voir Le Lounge d’Angré' })).toBeNull();
   await press(/^Choukouya, /);
   expect(screen).toHavePathname('/liste');
   const n = SPOTS.filter((s) => s.dishes.some((d) => d.name === 'Choukouya')).length;

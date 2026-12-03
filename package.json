@@ -58,7 +58,9 @@
     "e2e": "node e2e/build.mjs && node e2e/run.mjs",
     "check": "npm run typecheck && npm run lint -- --max-warnings=0 && npm run db && npm test && npm run e2e",
     "lint": "expo lint",
-    "db": "node --test supabase/tests/rls.test.mjs"
+    "db": "node --test supabase/tests/rls.test.mjs",
+    "deploy:admin": "node scripts/deploy-admin.mjs",
+    "deploy:legal": "node scripts/deploy-legal.mjs"
   },
   "private": true,
   "jest": {

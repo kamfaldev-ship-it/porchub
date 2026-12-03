@@ -1,56 +1,44 @@
-# Welcome to your Expo app 👋
+# PorcHub
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Application mobile gratuite (iOS et Android, Expo SDK 58) pour trouver le porc à Abidjan dans les restaurants, rôtisseries & grills, lounges, boucheries-charcuteries et traiteurs. Elle a deux espaces : **client** et **vendeur**. L'**administration** se fait sur ordinateur, dans les pages `/admin` de la version web.
 
-## Get started
+- Données, comptes et fonctions : **Supabase**. Le projet est relié par `.env.local`, qui contient l'adresse et la clé **publiable** uniquement.
+- Admin en ligne : https://porchub-admin.kamfal.workers.dev
+- Pages légales publiques : https://porchub-legal.kamfal.workers.dev
+- Historique des décisions, des patterns et des erreurs corrigées : [JOURNAL.md](JOURNAL.md)
 
-1. Install dependencies
+## Commandes
 
-   ```bash
-   npm install
-   ```
+| Commande | Rôle |
+|---|---|
+| `npm install` | Installer les dépendances |
+| `npx expo start` | Lancer l'app (Expo Go sur l'iPhone, même Wi-Fi que le Mac) |
+| `npm run check` | Tout vérifier : types, lint, base, Jest, robot |
+| `npm run db` | Tests de la base (toutes les migrations, exécutées deux fois, dans PGlite) |
+| `npm test` | Tests Jest des écrans |
+| `npm run e2e` | Robot (Chrome) sur la version web, avec un **faux serveur Supabase**. Variante `ROBOT=admin npm run e2e` : l'admin seulement |
+| `npm run deploy:admin` | Publier l'admin (Worker de fichiers statiques `porchub-admin`) |
+| `npm run deploy:legal` | Publier les pages légales (`porchub-legal`). `node scripts/deploy-legal.mjs --build` construit sans publier |
+| `npx eas-cli@latest build --profile preview` | Build installable (profils dans `eas.json`) |
 
-2. Start the app
+## Structure
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/app/          écrans (expo-router) : client, vendeur/, admin/, conditions, confidentialite
+src/data/         logique et données : spots (SPOT_TYPES), logic (TYPE_LABELS), vendor, remote (Supabase), legal (textes légaux)
+src/state/        états partagés (session, recherche, alertes, messages de l'équipe)
+src/ui/           composants ; symbols.generated.ts (extrait des maquettes, ne pas modifier) ; accessories.ts (dessins des catégories)
+src/admin/        composants de l'administration
+supabase/migrations/   scripts SQL, à exécuter dans l'ordre dans Supabase › SQL Editor (déjà exécutés : ne jamais les réécrire)
+supabase/tests/        tests de la base
+e2e/              robot et faux serveur Supabase
+scripts/          deploy-admin, deploy-legal, extract-symbols, make-icons
+store/            préparation des stores : réponses de confidentialité ; comptes-demo.md (privé, exclu de git)
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Règles du projet
 
-### Other setup steps
-
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Les tests et le robot utilisent **le faux serveur**, jamais le vrai projet. Un essai sur le vrai projet se fait uniquement avec des comptes fictifs et l'accord explicite des propriétaires.
+- Rester compatible **Expo Go (SDK 58)** tant que possible.
+- Une modification de la base passe par une **nouvelle** migration, relançable sans risque.
+- Ce qui est payant (abonnements, boost, paiement) est retiré de cette première version.

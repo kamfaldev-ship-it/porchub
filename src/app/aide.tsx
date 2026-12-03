@@ -1,3 +1,4 @@
+import { SUPPORT } from '@/data/support';
 import { TextPage } from '@/ui/TextPage';
 
 export default function Aide() {
@@ -11,7 +12,7 @@ export default function Aide() {
         { heading: 'Écrire un avis', body: 'Il faut te connecter avec ton numéro de téléphone. Tu peux modifier ou supprimer ton avis depuis « Mes avis ».' },
         { heading: 'Signaler un contenu', body: 'Chaque avis et chaque spot peuvent être signalés. Tu peux aussi bloquer l’auteur d’un avis.' },
         { heading: 'Supprimer ton compte', body: 'Dans le profil, touche « Supprimer mon compte ».' },
-        { heading: 'Nous contacter', body: '[EMAIL DE SUPPORT]' },
+        { heading: 'Nous contacter', body: `Écris-nous à ${SUPPORT.email}. On te répond en français.` },
       ]}
     />
   );

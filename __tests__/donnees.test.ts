@@ -56,7 +56,7 @@ describe('favoris entre téléphone et compte', () => {
 });
 
 const row = {
-  id: 'vrai', name: 'Vrai Spot', type: 'maquis', commune: 'Cocody', address: 'Rue', latitude: 5.3, longitude: -4, rating: '0', reviews: 0,
+  id: 'vrai', name: 'Vrai Spot', type: 'lounge', commune: 'Cocody', address: 'Rue', latitude: 5.3, longitude: -4, rating: '0', reviews: 0,
   price_min: 1000, price_max: 2000, dishes: [{ name: 'Porc braisé', price: 1000 }], menu: null, hours: Array(7).fill({ open: 10, close: 22 }),
   delivery: true, takeaway: false, equipments: [], top_rated: false, phone: '  ', is_test: false,
 };

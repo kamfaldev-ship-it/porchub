@@ -199,5 +199,37 @@ export const SYMBOLS = {
  "ic-flip": {
   "viewBox": "0 0 24 24",
   "body": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5\"/>"
+ },
+ "ic-down": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M12 5v14m7-7-7 7-7-7\"/>"
+ },
+ "ic-grid": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z\"/>"
+ },
+ "ic-users": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8\"/>"
+ },
+ "ic-download": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3\"/>"
+ },
+ "ic-ban": {
+  "viewBox": "0 0 24 24",
+  "body": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m4.9 4.9 14.2 14.2\"/>"
+ },
+ "ic-trash": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>"
+ },
+ "ic-more": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"M12 12h.01M19 12h.01M5 12h.01\" stroke-width=\"3.2\"/>"
+ },
+ "ic-chev-d": {
+  "viewBox": "0 0 24 24",
+  "body": "<path d=\"m6 9 6 6 6-6\"/>"
  }
 } as const;
