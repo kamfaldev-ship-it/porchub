@@ -45,7 +45,7 @@ export function OfflineScreen({ retry }: { retry: () => Promise<boolean> | boole
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         <View style={styles.center}>
-          <Mascot mood="endormi" size={150} />
+          <Mascot mood="endormi" size={150} live />
           <Text accessibilityRole="header" style={styles.title}>Tu es hors connexion.</Text>
           <Text style={styles.text}>On garde les derniers spots que tu as vus. Reviens quand le réseau repasse.</Text>
         </View>

@@ -55,7 +55,7 @@ function Listes() {
 
       {empty ? (
         <ScrollView contentContainerStyle={styles.empty}>
-          <Mascot mood="clin" size={200} />
+          <Mascot mood="clin" size={200} live />
           <Text style={styles.emptyTitle}>Rien ici pour l’instant.</Text>
           <Text style={styles.emptyText}>Touche le cœur sur un spot pour le retrouver dans tes listes.</Text>
           <Btn label="Explorer la carte" icon="map" onPress={() => goTo('/accueil')} />
@@ -96,9 +96,9 @@ function Listes() {
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.spots}>
-            {spots.map((s) => (
+            {spots.map((s, i) => (
               <View key={s.id} style={{ gap: 6 }}>
-                <SpotItem video spot={s} open={openStatus(s, now).open} distance={distanceMeters(origin, s)} onPress={() => setSelected(s)} />
+                <SpotItem video index={i} spot={s} open={openStatus(s, now).open} distance={distanceMeters(origin, s)} onPress={() => setSelected(s)} />
                 {editing && <Btn label={`Retirer ${s.name}`} kind="danger" size="sm" block onPress={() => apply((m) => toggleFavorite(m, list.id, s.id))} />}
               </View>
             ))}

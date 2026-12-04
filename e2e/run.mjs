@@ -17,7 +17,8 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
   const page = await context.newPage();
   // Filet de sécurité : le robot ne doit jamais joindre un vrai projet Supabase.
   await context.route(/\.supabase\.co/, (r) => { problems.push(`[${label}] requête vers un vrai projet Supabase : ${r.request().url()}`); return r.abort(); });
-  await page.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
+  await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   page.on('pageerror', (e) => problems.push(`[${label}] erreur JS : ${e.message}`));
   // Les refus du faux serveur (mauvais mot de passe, numéro déjà pris) sont voulus par le scénario.
   // Le navigateur interrompt aussi la lecture d'une vidéo quand on change d'écran.
@@ -129,7 +130,8 @@ async function administration() {
     window.Notification = class { static get permission() { return 'granted'; } static async requestPermission() { return 'granted'; } constructor() {} };
   });
   const page = await context.newPage();
-  await page.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
+  await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   page.on('pageerror', (e) => problems.push(`[${label}] erreur JS ${e.message}`));
   // Panne voulue (Communes) et vidéo d'essai sans fichier.
   const broken = (url) => url.includes('/rpc/admin_communes') || url.includes('/storage/v1/object/sign/videos/') || url.includes(`:${FAKE_PORT}/auth/v1/`);
@@ -265,7 +267,7 @@ async function administration() {
   // L'auteur averti voit le message à l'ouverture de l'application, une seule fois.
   const phone = await browser.newContext({ viewport: SIZES.standard });
   const app = await phone.newPage();
-  await app.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  await app.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   app.on('pageerror', (e) => problems.push(`[${label}] application : erreur JS ${e.message}`));
   await app.goto(`${server.url}/connexion`); await app.waitForTimeout(1500);
   await app.getByLabel('Ton numéro de téléphone', { exact: true }).fill('0700000092');
@@ -623,7 +625,8 @@ async function partage(viewport, label) {
     const context = await browser.newContext({ viewport });
     await context.route(/\.supabase\.co/, (r) => { problems.push(`[${label}] requête vers un vrai projet Supabase`); return r.abort(); });
     const page = await context.newPage();
-    await page.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+    // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
+  await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
     page.on('pageerror', (e) => problems.push(`[${label}] partage : erreur JS ${e.message}`));
     page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`[${label}] partage : console ${m.text()}`));
     const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');
@@ -722,7 +725,8 @@ async function vendeur(viewport, label) {
     };
   });
   const page = await context.newPage();
-  await page.clock.setFixedTime(new Date('2026-11-26T19:00:00Z'));
+  // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
+  await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   page.on('pageerror', (e) => problems.push(`[${label}] vendeur : erreur JS ${e.message}`));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`[${label}] vendeur : console ${m.text()}`));
   const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');

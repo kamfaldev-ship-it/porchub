@@ -1,10 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { myName } from '@/data/me';
 import { server } from '@/data/server';
 import { useMe } from '@/state/me';
 import { Btn } from '@/ui/Btn';
 import { Mascot } from '@/ui/Mascot';
+import { haptic } from '@/ui/motion';
 import { Screen, text } from '@/ui/Onboarding';
 import { colors, fonts } from '@/ui/theme';
 
@@ -12,12 +14,15 @@ import { colors, fonts } from '@/ui/theme';
 export default function Merci() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const name = myName(useMe().me);
+  useEffect(() => {
+    haptic.success(); // petite vibration de réussite à la publication
+  }, []);
   const toSpot = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/spot/[id]', params: { id } }));
   return (
     <Screen>
       <View style={styles.center}>
         <View style={styles.circle}>
-          <Mascot mood="content" size={210} />
+          <Mascot mood="content" size={210} live />
         </View>
         <Text accessibilityRole="header" style={[text.title, styles.centered]}>{name ? `Merci ${name.split(' ')[0]}, c'est publié\u00a0!` : "Merci, c'est publié\u00a0!"}</Text>
         <Text style={[text.body, styles.centered]}>Ton avis aide les autres à trouver le bon plat.</Text>

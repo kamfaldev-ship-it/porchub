@@ -160,6 +160,43 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
   - Les touchers en bas d'écran (« Voir 9 spots », « Y aller ») ont été recalés de 80 points vers le haut.
 - **Avertissements restants, acceptés.** Quelques textes sont près du bas de l'écran, dans la zone des boutons TikTok et Reels.
 
+### 4 décembre 2026 : animations et transitions (UI/UX)
+- **Décision : uniquement l'API `Animated` de React Native**, avec le moteur natif hors web.
+  - Pourquoi : elle fonctionne dans Expo Go et dans Jest sans réglage. Reanimated est installé mais pas utilisé.
+  - Seul ajout : `expo-haptics`, inclus dans Expo Go, pour les petites vibrations.
+- **Source unique : `src/ui/motion.tsx`.**
+  - Durées `DUR` et courbes.
+  - `useReducedMotion` : tout s'arrête si le téléphone demande moins d'animations.
+  - `haptic` : `tap`, `light` et `success`.
+  - `Press` : le bouton s'enfonce puis rebondit.
+  - `Appear` : fondu avec une petite montée. `stagger(i)` décale de 45 ms chacun des 8 premiers éléments.
+  - `Pop` : rebond quand une valeur change.
+  - `Float` : la mascotte arrive puis flotte.
+- **Ce qui bouge :**
+  - Tous les `Btn`, `Chip`, `SpotItem` et les onglets s'enfoncent au toucher.
+  - L'onglet actif rebondit et son point apparaît.
+  - Les listes arrivent en cascade : liste, favoris, résultats.
+  - L'interrupteur glisse et change de couleur en douceur.
+  - Le cœur de la fiche et les étoiles « popent ».
+  - Les toasts arrivent avec un petit ressort.
+  - Les feuilles (`Sheet`) montent avec un ressort, puis redescendent plus vite quand on les ferme à la main.
+  - Le chargement passe d'un clignotement à un reflet qui parcourt les squelettes.
+  - Les mascottes `live` des écrans d'accueil et des états vides arrivent puis flottent.
+  - Avis publié : vibration de réussite.
+- **Navigation :**
+  - Écrans poussés : `ios_from_right` sur les deux systèmes.
+  - Onglets : fondu.
+  - Filtres : montée par le bas.
+  - Fondu partout si l'utilisateur a demandé moins d'animations.
+- **Lancement :**
+  - `LaunchSplash` prend le relais du splash natif, avec le même fond et le même logo de 200 px. Le logo « bat » une fois puis s'efface en moins d'une seconde, sans jamais bloquer le doigt ; il disparaît de toute façon au bout de 2 s.
+  - L'entrée de l'écran 01 (halo, mascotte, nom, slogan, bouton) commence à ce moment-là. Le dessin de l'écran 01 ne change pas, car son alignement sur le logo officiel attend toujours l'accord.
+- **Pièges :**
+  - Avec le moteur natif, l'arbre de test de Jest ne voit pas l'opacité finale. Pour un élément qui arrive en fondu, on teste qu'il est présent (`toBeOnTheScreen`), pas qu'il est visible.
+  - Une feuille fermée à la main disparaît après l'animation : il faut l'attendre avec `waitFor`.
+  - Le robot utilisait `clock.setFixedTime`, qui fige le temps et donc toutes les animations JS du web. Il utilise maintenant `clock.install({ time })` : 19 h au départ, puis le temps avance.
+  - `pgrep -f e2e/run.mjs` dans une boucle d'attente se trouve lui-même. Il faut attendre le processus par son numéro.
+
 ### Vérifications
 
 - Types et lint sans avertissement.

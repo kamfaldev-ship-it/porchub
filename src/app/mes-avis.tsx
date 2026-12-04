@@ -69,7 +69,7 @@ export default function MesAvis() {
         ))}
         {ready && reviews.length === 0 && (
           <View style={styles.empty}>
-            <Mascot mood="clin" size={170} />
+            <Mascot mood="clin" size={170} live />
             <Text style={styles.emptyTitle}>Pas encore d’avis.</Text>
             <Text style={styles.emptyText}>Choisis un spot et dis aux autres ce que tu en as pensé.</Text>
             <Btn label="Explorer la carte" icon="map" onPress={() => goTo('/accueil')} />

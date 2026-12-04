@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Animated, StyleSheet, Text } from 'react-native';
+import { native } from './motion';
 import { colors, fonts } from './theme';
 
 export function useToast() {
@@ -16,10 +17,23 @@ export function useToast() {
 
 export function Toast({ message }: { message: string | null }) {
   if (!message) return null;
+  // Une clé par message : chaque nouveau message arrive avec son petit rebond.
+  return <ToastBody key={message} message={message} />;
+}
+
+function ToastBody({ message }: { message: string }) {
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const a = Animated.spring(t, { toValue: 1, useNativeDriver: native, speed: 16, bounciness: 8 });
+    a.start();
+    return () => a.stop();
+  }, [t]);
+  const translateY = t.interpolate({ inputRange: [0, 1], outputRange: [16, 0] });
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] });
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.toast}>
+    <Animated.View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.toast, { opacity: t, transform: [{ translateY }, { scale }] }]}>
       <Text style={styles.text}>{message}</Text>
-    </View>
+    </Animated.View>
   );
 }
 

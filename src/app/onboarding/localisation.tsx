@@ -35,7 +35,7 @@ export default function Localisation() {
       <View style={styles.center}>
         <View style={styles.circle}>
           <View style={styles.ring} />
-          <Mascot mood="surpris" size={190} />
+          <Mascot mood="surpris" size={190} live />
           <View style={styles.pin}>
             <Icon name="pin" size={24} />
           </View>

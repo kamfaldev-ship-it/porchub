@@ -1,22 +1,24 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { formatDistance, formatPrice, formatRating } from '@/data/logic';
 import { isFavorite } from '@/data/me';
 import type { Spot } from '@/data/spots';
 import { useMe } from '@/state/me';
 import { StatusBadge } from './Badge';
 import { Icon } from './Icon';
+import { Appear, Press, stagger } from './motion';
 import { colors, fonts } from './theme';
 
 export const priceRange = (s: Spot) => `${formatPrice(s.priceMin)} – ${formatPrice(s.priceMax)} F`;
 
-type Props = { spot: Spot; open: boolean; distance: number; video?: boolean; onPress: () => void };
+type Props = { spot: Spot; open: boolean; distance: number; video?: boolean; onPress: () => void; index?: number };
 
 /** Carte de spot (SpotItem.dc.html), avec ou sans vignette vidéo. */
-export function SpotItem({ spot, open, distance, video, onPress }: Props) {
+export function SpotItem({ spot, open, distance, video, onPress, index }: Props) {
   const { me } = useMe();
   const favorite = isFavorite(me, spot.id);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Voir ${spot.name}`} onPress={onPress} style={styles.card}>
+    <Appear delay={stagger(index)}>
+    <Press scaleTo={0.97} accessibilityRole="button" accessibilityLabel={`Voir ${spot.name}`} onPress={onPress} style={styles.card}>
       {video && !me.lite && (
         // Emplacement : les vraies vidéos arriveront avec Supabase et R2.
         <View style={styles.thumb}>
@@ -43,7 +45,8 @@ export function SpotItem({ spot, open, distance, video, onPress }: Props) {
           <Text style={styles.price}>{priceRange(spot)}</Text>
         </View>
       </View>
-    </Pressable>
+    </Press>
+    </Appear>
   );
 }
 

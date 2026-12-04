@@ -1,32 +1,37 @@
 import { useEffect, useState } from 'react';
-import { Animated, Platform, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openTab } from '@/nav';
 import { Mascot } from './Mascot';
+import { Float, native, useReducedMotion } from './motion';
 import { Tab, Tabbar } from './Tabbar';
 import { colors, fonts } from './theme';
 
-/** 24 · Chargement : squelettes qui clignotent. */
+/** 24 · Chargement : squelettes parcourus par un reflet, mascotte qui flotte. */
 export function Loading({ tab = 'Liste' }: { tab?: Tab }) {
-  const [opacity] = useState(() => new Animated.Value(1));
+  // Un reflet traverse les squelettes de gauche à droite (au lieu d'un clignotement).
+  const [sweep] = useState(() => new Animated.Value(0));
+  const still = useReducedMotion();
   useEffect(() => {
-    const useNativeDriver = Platform.OS !== 'web';
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 0.45, duration: 700, useNativeDriver }),
-        Animated.timing(opacity, { toValue: 1, duration: 700, useNativeDriver }),
-      ]),
-    );
+    if (still) return;
+    const loop = Animated.loop(Animated.timing(sweep, { toValue: 1, duration: 1300, easing: Easing.inOut(Easing.quad), useNativeDriver: native }));
     loop.start();
     return () => loop.stop();
-  }, [opacity]);
+  }, [sweep, still]);
+  const translateX = sweep.interpolate({ inputRange: [0, 1], outputRange: [-160, 420] });
 
-  const bone = (style: ViewStyle) => <Animated.View style={[styles.bone, style, { opacity }]} />;
+  const bone = (style: ViewStyle) => (
+    <View style={[styles.bone, style]}>
+      {!still && <Animated.View style={[styles.shine, { transform: [{ translateX }, { skewX: '-18deg' }] }]} />}
+    </View>
+  );
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <View style={styles.header}>
         <View style={styles.title}>
-          <Mascot mood="content" size={64} />
+          <Float amplitude={4}>
+            <Mascot mood="content" size={64} />
+          </Float>
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={styles.heading}>Ça chauffe…</Text>
             <Text style={styles.sub}>On cherche les spots autour de toi.</Text>
@@ -59,7 +64,8 @@ const styles = StyleSheet.create({
   title: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heading: { fontFamily: fonts.display, fontSize: 22, color: colors.brun },
   sub: { fontFamily: fonts.textSemi, fontSize: 14, color: colors.taupe },
-  bone: { borderRadius: 99, backgroundColor: '#EFE5D3' },
+  bone: { borderRadius: 99, backgroundColor: '#EFE5D3', overflow: 'hidden' },
+  shine: { position: 'absolute', top: -10, bottom: -10, width: 70, backgroundColor: 'rgba(255,255,255,0.55)' },
   list: { flex: 1, overflow: 'hidden', paddingHorizontal: 16, paddingTop: 8, gap: 12 },
   card: { flexDirection: 'row', gap: 12, backgroundColor: colors.blanc, borderRadius: 24, padding: 10 },
 });

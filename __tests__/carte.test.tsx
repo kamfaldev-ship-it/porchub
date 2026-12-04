@@ -31,7 +31,8 @@ beforeEach(async () => {
 
 test('05 : le spot le plus proche de la commune est proposé', async () => {
   await start();
-  expect(screen.getByRole('button', { name: 'Voir Chez Tantie Awa' })).toBeVisible();
+  // La carte du spot arrive en fondu par le moteur natif, que l'arbre de test ne suit pas : on vérifie qu'elle est là.
+  expect(screen.getByRole('button', { name: 'Voir Chez Tantie Awa' })).toBeOnTheScreen();
 });
 
 test('05 : la carte se centre sur la commune enregistrée', async () => {
@@ -84,7 +85,8 @@ test('06 : la fiche s’ouvre depuis un marqueur avec le bon spot', async () => 
   await press('La Case du Four, ouvert');
   expect(screen.getByRole('header', { name: 'La Case du Four' })).toBeTruthy();
   await press('Fermer en touchant la carte');
-  expect(screen.queryByText('Voir la fiche complète')).toBeNull();
+  // La feuille redescend avant de disparaître.
+  await waitFor(() => expect(screen.queryByText('Voir la fiche complète')).toBeNull());
 });
 
 test('06 : sans numéro, rien n’est appelé et un message l’explique', async () => {

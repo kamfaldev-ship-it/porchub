@@ -21,7 +21,7 @@ export default function Valeur() {
       </Pressable>
       <View style={styles.center}>
         <View style={styles.blob}>
-          <Mascot mood="fourchette" size={240} />
+          <Mascot mood="fourchette" size={240} live />
         </View>
       </View>
       <Text accessibilityRole="header" style={text.title}>{"Tout le porc d'Abidjan, près de toi."}</Text>

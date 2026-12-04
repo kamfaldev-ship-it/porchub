@@ -17,6 +17,8 @@ import { TeamNotices } from '@/state/TeamNotices';
 import { VendorProvider } from '@/state/vendor';
 import { errorCode, ErrorScreen } from '@/states/ErrorScreen';
 import { OfflineGate } from '@/states/Offline';
+import { LaunchSplash } from '@/ui/LaunchSplash';
+import { useReducedMotion } from '@/ui/motion';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -33,6 +35,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  const still = useReducedMotion();
   const [loaded, error] = useFonts({ Fredoka_500Medium, Fredoka_600SemiBold, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold });
 
   useEffect(() => {
@@ -51,9 +54,17 @@ export default function RootLayout() {
             <AlertsProvider>
               <SearchProvider>
                 <StatusBar style="auto" />
-                <Stack screenOptions={{ headerShown: false }} />
+                <Stack screenOptions={{ headerShown: false, animation: still ? 'fade' : 'ios_from_right', animationDuration: 320 }}>
+                  {/* Onglets principaux : fondu (pas de sens « avant / arrière » entre eux). */}
+                  {['index', 'accueil', 'liste', 'favoris', 'profil'].map((name) => (
+                    <Stack.Screen key={name} name={name} options={{ animation: 'fade', animationDuration: 220 }} />
+                  ))}
+                  {/* Filtres : panneau qui monte du bas, comme une feuille. */}
+                  <Stack.Screen name="filtres" options={{ animation: 'slide_from_bottom' }} />
+                </Stack>
                 <TeamNotices />
                 <OfflineGate />
+                <LaunchSplash />
               </SearchProvider>
             </AlertsProvider>
           </SpotsProvider>

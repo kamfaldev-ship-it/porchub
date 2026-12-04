@@ -74,10 +74,10 @@ function VueListe() {
         keyExtractor={(s) => s.id}
         style={{ flex: 1 }}
         contentContainerStyle={styles.list}
-        renderItem={({ item }) => <SpotItem video spot={item} open={openStatus(item, now).open} distance={distanceMeters(origin, item)} onPress={() => setSelected(item)} />}
+        renderItem={({ item, index }) => <SpotItem video index={index} spot={item} open={openStatus(item, now).open} distance={distanceMeters(origin, item)} onPress={() => setSelected(item)} />}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Mascot mood="triste" size={130} />
+            <Mascot mood="triste" size={130} live />
             <Text style={styles.emptyTitle}>Aucun spot avec ces filtres.</Text>
             <Btn label="Effacer les filtres" onPress={() => setCriteria(NO_CRITERIA)} />
           </View>

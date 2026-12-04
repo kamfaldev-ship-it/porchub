@@ -36,7 +36,7 @@ export default function AccueilVendeur() {
             <Text style={styles.accountText}>J’ai un compte</Text>
           </Pressable>
           <View style={styles.halo}>
-            <Mascot mood="fourchette" size={150} />
+            <Mascot mood="fourchette" size={150} live />
           </View>
           <Text accessibilityRole="header" style={styles.title}>Fais venir les gourmands chez toi.</Text>
           <Text style={styles.lead}>Ton spot sur la carte de PorcHub, avec tes prix et tes horaires. Pas de carte bancaire.</Text>

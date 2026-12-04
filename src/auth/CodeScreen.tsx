@@ -44,7 +44,7 @@ export function CodeScreen({ phone, onBack, onValidate, onResend }: Props) {
       <Screen>
         <BackButton onPress={onBack} />
         <View style={styles.mascot}>
-          <Mascot mood="surpris" size={130} />
+          <Mascot mood="surpris" size={130} live />
         </View>
         <Text accessibilityRole="header" style={[text.title, { fontSize: 32, lineHeight: 36 }]}>Entre le code reçu.</Text>
         <Text style={[text.body, { fontSize: 16, lineHeight: 24 }]}>Code envoyé par SMS au {fullPhone(phone)}.</Text>

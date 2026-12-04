@@ -24,6 +24,7 @@ import { ReviewOptions } from '@/ui/ReviewOptions';
 import { Sheet } from '@/ui/Sheet';
 import { SpotNotFound } from '@/ui/SpotNotFound';
 import { Stars } from '@/ui/Stars';
+import { Pop } from '@/ui/motion';
 import { colors, fonts } from '@/ui/theme';
 import { useMedia } from '@/video/useMedia';
 import { VideoBox } from '@/video/VideoBox';
@@ -234,7 +235,9 @@ function ReviewCard({ review, lite, onOptions }: { review: Review; lite: boolean
 
 const Round = ({ icon, label, onPress, style, active }: { icon: IconName; label: string; onPress: () => void; style: object; active?: boolean }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[styles.round, style]}>
-    <Icon name={icon} color={active ? colors.orange : colors.brun} filled={active} />
+    <Pop trigger={active}>
+      <Icon name={icon} color={active ? colors.orange : colors.brun} filled={active} />
+    </Pop>
   </Pressable>
 );
 

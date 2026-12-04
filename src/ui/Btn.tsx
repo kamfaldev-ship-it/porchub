@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, ViewStyle } from 'react-native';
+import { StyleSheet, Text, ViewStyle } from 'react-native';
 import { Icon, IconName } from './Icon';
+import { Press } from './motion';
 import { colors, fonts } from './theme';
 
 const KINDS = {
@@ -26,23 +27,23 @@ export function Btn({ label, onPress, kind = 'primary', size = 'md', icon, block
   const k = KINDS[kind];
   const sm = size === 'sm';
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      style={[
         styles.base,
         { backgroundColor: k.bg, borderColor: k.border, minHeight: sm ? 44 : 52, paddingHorizontal: sm ? 18 : 26 },
         block && styles.block,
         kind === 'primary' && styles.shadow,
-        (pressed || disabled) && { opacity: disabled ? 0.45 : 0.8 },
+        disabled && { opacity: 0.45 },
         style,
       ]}>
       {icon && <Icon name={icon} size={20} color={k.fg} />}
       <Text style={{ fontFamily: fonts.display, fontSize: sm ? 15 : 17, color: k.fg }}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

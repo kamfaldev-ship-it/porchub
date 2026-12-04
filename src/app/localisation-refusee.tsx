@@ -17,7 +17,7 @@ export default function LocalisationRefusee() {
       <BackButton onPress={() => (router.canGoBack() ? router.back() : back())} />
       <View style={styles.center}>
         <View style={styles.circle}>
-          <Mascot mood="surpris" size={190} />
+          <Mascot mood="surpris" size={190} live />
         </View>
         <Text accessibilityRole="header" style={styles.title}>On ne sait pas où tu es.</Text>
         <Text style={styles.text}>Active ta position pour voir les spots autour de toi, ou choisis ta commune.</Text>

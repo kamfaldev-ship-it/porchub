@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Icon } from './Icon';
+import { haptic, Pop } from './motion';
 import { colors } from './theme';
 
 type Props = { label: string; value: number; onChange: (v: number) => void; size?: number; width?: number };
@@ -15,9 +16,14 @@ export function StarsInput({ label, value, onChange, size = 26, width = 44 }: Pr
           accessibilityLabel={`${label} : ${n} sur 5`}
           accessibilityState={{ selected: n === value }}
           aria-selected={n === value}
-          onPress={() => onChange(n)}
+          onPress={() => {
+            haptic.tap();
+            onChange(n);
+          }}
           style={[styles.star, { width }]}>
-          <Icon name="star" size={size} filled color={n <= value ? '#F5B82E' : colors.sable} />
+          <Pop trigger={n <= value}>
+            <Icon name="star" size={size} filled color={n <= value ? '#F5B82E' : colors.sable} />
+          </Pop>
         </Pressable>
       ))}
     </View>

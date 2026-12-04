@@ -49,6 +49,7 @@ See `README.md` for commands and `JOURNAL.md` for the dated log of decisions, pa
   - Spot categories: `SPOT_TYPES` / `isSpotType` in `src/data/spots.ts`, labels in `TYPE_LABELS`, map accessories in `src/ui/accessories.ts`.
   - Legal texts: `src/data/legal.ts`, used by the app and by `scripts/deploy-legal.mjs`.
   - `src/ui/symbols.generated.ts` is generated from the mockups: never edit it by hand.
+- **Motion.** All animation goes through `src/ui/motion.tsx` (`Press`, `Appear`, `Pop`, `Float`, `haptic`, `DUR`), using React Native `Animated` (no Reanimated). Respect `useReducedMotion`. In Jest, faded-in elements are checked with `toBeOnTheScreen`, and sheets closed by hand with `waitFor`.
 - **SQL migrations** in `supabase/migrations/` have already been run on the real project, so never change what they do.
   - Add a new dated file instead, and make it re-runnable (the tests run every migration twice).
   - If real user data needs a choice, stop with a clear message and take the choice as a parameter. Never pick a default for the user.

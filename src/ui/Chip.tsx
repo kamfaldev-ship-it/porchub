@@ -1,17 +1,21 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { haptic, Press } from './motion';
 import { colors, fonts } from './theme';
 
 export function Chip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: !!on }}
       aria-selected={!!on}
-      onPress={onPress}
+      onPress={() => {
+        haptic.tap();
+        onPress();
+      }}
       style={[styles.chip, on && styles.on]}>
       <Text style={[styles.label, on && { color: colors.creme }]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

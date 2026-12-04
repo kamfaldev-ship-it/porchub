@@ -18,7 +18,7 @@ export function ErrorScreen({ code, onRetry }: { code: string; onRetry: () => vo
   return (
     <Screen>
       <View style={styles.center}>
-        <Mascot mood="triste" size={210} />
+        <Mascot mood="triste" size={210} live />
         <Text accessibilityRole="header" style={styles.title}>Oups, ça a brûlé.</Text>
         <Text style={styles.text}>Un problème est survenu de notre côté. Réessaie dans un instant.</Text>
         <Text style={styles.code}>Code : {code}</Text>

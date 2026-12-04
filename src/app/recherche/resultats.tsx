@@ -54,7 +54,7 @@ export default function Resultats() {
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {nothing && (
           <View style={styles.empty}>
-            <Mascot mood="triste" size={150} />
+            <Mascot mood="triste" size={150} live />
             <Text style={styles.emptyTitle}>{query.trim() ? `Rien trouvé pour « ${query.trim()} »` : 'Écris un spot, un plat ou une commune.'}</Text>
             <Text style={styles.sub}>Essaie un autre mot ou choisis « Tout ».</Text>
             <Btn label="Voir tous les spots" onPress={() => openList({})} />
@@ -63,8 +63,8 @@ export default function Resultats() {
         {shows('Spots') && (
           <>
             <Text style={styles.section}>Spots</Text>
-            {spots.map((s) => (
-              <SpotItem key={s.id} spot={s} open={openStatus(s, now).open} distance={distanceMeters(origin, s)} onPress={() => { remember(query); setSelected(s); }} />
+            {spots.map((s, i) => (
+              <SpotItem key={s.id} index={i} spot={s} open={openStatus(s, now).open} distance={distanceMeters(origin, s)} onPress={() => { remember(query); setSelected(s); }} />
             ))}
           </>
         )}

@@ -22,7 +22,7 @@ export default function ChoixCommune() {
     <Screen>
       <BackButton onPress={() => router.back()} />
       <View style={styles.head}>
-        <Mascot mood="clin" size={84} />
+        <Mascot mood="clin" size={84} live />
         <Text accessibilityRole="header" style={[text.title, styles.title]}>Tu es dans quelle commune ?</Text>
       </View>
       <Text style={[text.body, { fontSize: 16, marginBottom: 20 }]}>On commence par là. Tu pourras en changer à tout moment.</Text>
