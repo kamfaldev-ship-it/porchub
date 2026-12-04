@@ -49,3 +49,5 @@ dist-legal/
 
 # Identifiants des comptes de démonstration
 store/comptes-demo.md
+e2e/captures-store/
+store/visuels/

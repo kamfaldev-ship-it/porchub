@@ -160,6 +160,18 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
   - Les touchers en bas d'écran (« Voir 9 spots », « Y aller ») ont été recalés de 80 points vers le haut.
 - **Avertissements restants, acceptés.** Quelques textes sont près du bas de l'écran, dans la zone des boutons TikTok et Reels.
 
+### 4 décembre 2026 : fiches des stores
+- `store/fiche-stores.md` contient les textes App Store et Google Play.
+  - Longueurs vérifiées : sous-titre 28 sur 30, texte promotionnel 147 sur 170, mots-clés 95 sur 100, description courte Google 75 sur 80.
+  - Rien n'est promis que l'app ne fasse pas encore. Les photos dans les avis ne sont pas encore actives, donc non annoncées.
+- Visuels :
+  - 6 captures Apple de 6,9 pouces (1320 × 2868) ;
+  - 6 captures Google (1080 × 1920, au format 9:16 recommandé ; le 6,9 pouces d'Apple dépasse le rapport 2:1 que Google autorise) ;
+  - la bannière Google (1024 × 500) et l'icône 512.
+- Nouveau mode du robot : `ROBOT=store`. Il capture au format exact de l'iPhone avec des données présentables, puis `e2e/store-visuels.mjs` monte les images.
+- Leçon : la fiche complète (`07-fiche`) lit les spots intégrés et garde « [ADRESSE] ». On ne l'utilise donc pas dans les visuels tant que les vraies adresses ne sont pas là.
+- SMS : rappel de la décision du 28 novembre (méthode B, numéro et mot de passe sans SMS). Les SMS ne bloquent pas les stores, car les vérificateurs utilisent les comptes de démo.
+
 ### 4 décembre 2026 : animations et transitions (UI/UX)
 - **Décision : uniquement l'API `Animated` de React Native**, avec le moteur natif hors web.
   - Pourquoi : elle fonctionne dans Expo Go et dans Jest sans réglage. Reanimated est installé mais pas utilisé.
@@ -211,7 +223,7 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
 
 - [ ] Aligner l'écran 01 Splash sur le logo officiel (proposé, en attente d'accord).
 - [ ] Relecture des textes par un juriste, et déclaration à l'ARTCI.
-- [ ] Captures d'écran et textes des fiches stores (avec les nouvelles catégories).
+- [x] Captures d'écran et textes des fiches stores (`store/fiche-stores.md`, `store/visuels/`). À relire par les propriétaires.
 - [ ] Comptes développeur Apple (99 $/an) et Google Play (25 $), puis premier build EAS et essai sur TestFlight.
 - [ ] Clé Google Maps pour la carte Android en vraie version.
 - [ ] Avant le lancement :
