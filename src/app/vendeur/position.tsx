@@ -1,11 +1,12 @@
 import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { distanceMeters, LatLng, regionAround } from '@/data/logic';
 import { server } from '@/data/server';
 import { COMMUNE_CENTERS } from '@/data/spots';
 import { firstInvalidStep, inAbidjan, SpotDraft, Step, stepError } from '@/data/vendor';
+import { MIN_QUERY, Place, searchPlaces } from '@/lib/places';
 import { PickMap } from '@/map/PickMap';
 import { goTo } from '@/nav';
 import { useStep } from '@/state/useStep';
@@ -13,6 +14,7 @@ import { useVendor } from '@/state/vendor';
 import { Btn } from '@/ui/Btn';
 import { Icon } from '@/ui/Icon';
 import { SpotMarker } from '@/ui/Marker';
+import { TextField } from '@/ui/TextField';
 import { colors, fonts } from '@/ui/theme';
 import { VendorGate, VendorStep } from '@/ui/VendorStep';
 
@@ -61,6 +63,34 @@ function Position({ draft }: { draft: SpotDraft }) {
     }
   };
 
+  /* Recherche d'un repère : on tape « mairie », on choisit, la carte s'y place, puis on affine au doigt. */
+  const [query, setQuery] = useState('');
+  // Le résultat garde la saisie qu'il répond : une réponse en retard ne s'affiche jamais pour un autre texte.
+  const [result, setResult] = useState<{ query: string; places: Place[] | null } | null>(null);
+  const typed = query.trim().length >= MIN_QUERY;
+  const searching = typed && result?.query !== query;
+  const found = typed && result?.query === query ? result.places : undefined;
+  useEffect(() => {
+    if (query.trim().length < MIN_QUERY) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const places = await searchPlaces(query, { latitude: camera.latitude, longitude: camera.longitude }, controller.signal);
+      if (!controller.signal.aborted) setResult({ query, places });
+    }, 450);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+    // La carte qui bouge ne doit pas relancer la recherche : seule la saisie compte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  const pick = (place: Place) => {
+    set({ position: place.position });
+    setCamera(regionAround(place.position, ZOOM));
+    setQuery('');
+    setError(null);
+  };
+
   const send = async () => {
     if (busy.current) return;
     const own = stepError(draft, 'position');
@@ -89,10 +119,40 @@ function Position({ draft }: { draft: SpotDraft }) {
           <View style={styles.pin}><SpotMarker type={draft.type ?? 'four'} size={64} /></View>
           <View style={styles.dot} />
         </View>
-        <View pointerEvents="none" style={styles.tip}>
-          <Icon name="pin" size={20} color={colors.orangeFonce} />
-          <Text style={styles.tipText}>Déplace la carte pour placer ton spot</Text>
+        <View style={styles.search}>
+          <TextField
+            accessibilityLabel="Chercher un repère"
+            placeholder="Chercher un repère : mairie, marché…"
+            returnKeyType="search"
+            autoCorrect={false}
+            value={query}
+            onChangeText={setQuery}
+            style={styles.searchField}
+          />
+          {typed && (
+            <View style={styles.results}>
+              {searching && <ActivityIndicator accessibilityLabel="Recherche" color={colors.orangeFonce} style={{ padding: 14 }} />}
+              {!searching && found?.map((p) => (
+                <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={`${p.name}${p.detail ? `, ${p.detail}` : ''}`} onPress={() => pick(p)} style={styles.result}>
+                  <Icon name="pin" size={18} color={colors.orangeFonce} />
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.resultName}>{p.name}</Text>
+                    {!!p.detail && <Text numberOfLines={1} style={styles.resultDetail}>{p.detail}</Text>}
+                  </View>
+                </Pressable>
+              ))}
+              {!searching && result?.query === query && (!found || !found.length) && (
+                <Text style={styles.none}>{found === null ? 'Recherche impossible pour le moment. Déplace la carte à la main.' : 'Aucun repère trouvé. Essaie un autre mot, ou déplace la carte.'}</Text>
+              )}
+            </View>
+          )}
         </View>
+        {!query && (
+          <View pointerEvents="none" style={styles.tip}>
+            <Icon name="pin" size={20} color={colors.orangeFonce} />
+            <Text style={styles.tipText}>Déplace la carte pour placer ton spot</Text>
+          </View>
+        )}
       </View>
       <View style={styles.below}>
         <Text numberOfLines={2} style={styles.address}>{[draft.address.trim(), draft.commune].filter(Boolean).join(' · ')}</Text>
@@ -108,7 +168,14 @@ const styles = StyleSheet.create({
   // La pointe du repère tombe sur le centre exact de la carte.
   pin: { position: 'absolute', transform: [{ translateY: -32 }] },
   dot: { width: 10, height: 10, borderRadius: 99, backgroundColor: colors.brun, borderWidth: 2, borderColor: colors.blanc },
-  tip: { position: 'absolute', left: 16, right: 16, top: 12, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.blanc, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, boxShadow: '0px 4px 14px rgba(58,26,20,0.08)' },
+  search: { position: 'absolute', left: 16, right: 16, top: 12, zIndex: 5 },
+  searchField: { boxShadow: '0px 4px 14px rgba(58,26,20,0.18)' },
+  results: { marginTop: 6, backgroundColor: colors.blanc, borderRadius: 18, overflow: 'hidden', boxShadow: '0px 6px 18px rgba(58,26,20,0.22)' },
+  result: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 14, borderBottomWidth: 1, borderBottomColor: '#F1E7D6' },
+  resultName: { fontFamily: fonts.textBold, fontSize: 15, color: colors.brun },
+  resultDetail: { fontFamily: fonts.text, fontSize: 13, color: colors.taupe },
+  none: { fontFamily: fonts.text, fontSize: 14, lineHeight: 20, color: colors.taupe, padding: 14 },
+  tip: { position: 'absolute', left: 16, right: 16, top: 72, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.blanc, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, boxShadow: '0px 4px 14px rgba(58,26,20,0.08)' },
   tipText: { flex: 1, fontFamily: fonts.textBold, fontSize: 14, color: colors.brun },
   below: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
   address: { fontFamily: fonts.textSemi, fontSize: 15, color: colors.brunDoux },

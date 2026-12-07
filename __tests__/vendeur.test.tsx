@@ -259,6 +259,30 @@ describe('écrans', () => {
     expect(sees('Déplace la carte pour placer ton spot.')).toBe(true);
   });
 
+  test('chercher un repère : on tape « mairie », on choisit, le spot est placé là, sans résultat c’est expliqué', async () => {
+    const submit = jest.spyOn(server(), 'submitSpot').mockResolvedValue({ ok: true });
+    await start('/vendeur/position', { draft: { ...COMPLETE, position: null } });
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false } as Response);
+    await press('Utiliser ma position');
+    await type('Chercher un repère', 'ma');
+    await wait(600);
+    expect(fetchSpy).not.toHaveBeenCalled(); // trop court
+    await type('Chercher un repère', 'mairie');
+    await wait(600);
+    expect(sees(/Recherche impossible pour le moment/)).toBe(true);
+    fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ features: [] }) } as Response);
+    await type('Chercher un repère', 'zzzzz');
+    await wait(600);
+    expect(sees(/Aucun repère trouvé/)).toBe(true);
+    fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ features: [{ geometry: { coordinates: [-4.01, 5.33] }, properties: { name: 'Mairie de Yopougon', district: 'Yopougon', city: 'Abidjan' } }] }) } as Response);
+    await type('Chercher un repère', 'mairie');
+    await wait(600);
+    await press('Mairie de Yopougon, Yopougon, Abidjan');
+    await press('Envoyer mon spot');
+    await wait(100);
+    expect(submit.mock.calls[0][0]).toMatchObject({ position: { latitude: 5.33, longitude: -4.01 } });
+  });
+
   test('une étape sautée est signalée au moment de l’envoi', async () => {
     const spies = online();
     await start('/vendeur/position', { draft: { ...COMPLETE, priceMin: '' } });
