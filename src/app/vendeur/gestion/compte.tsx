@@ -9,6 +9,7 @@ import { goTo } from '@/nav';
 import { useMe } from '@/state/me';
 import { useSpaceState } from '@/state/space';
 import { Btn } from '@/ui/Btn';
+import { unregisterPush } from '@/lib/push';
 import { ProfilePhoto } from '@/ui/ProfilePhoto';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead, sheetText } from '@/ui/SheetHead';
@@ -27,7 +28,7 @@ function Compte({ space }: { space: VendorSpace }) {
   const unread = unreadCount(notices(space, videoNotices(videos)), seenAt);
   const logout = () => {
     setLeaving(false);
-    void auth().signOut();
+    void unregisterPush().finally(() => auth().signOut());
     goTo('/profil');
     apply(signOut);
   };

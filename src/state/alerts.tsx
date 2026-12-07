@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { AlertTarget, Memory, newAlerts, parseSettings, parseTarget, Snapshot } from '@/data/alerts';
 import { server } from '@/data/server';
 import { alertsAllowed, alertsSupported, askAlerts, onAlertOpened, showAlert } from '@/lib/alerts';
+import { registerPush, unregisterPush } from '@/lib/push';
 import { useMe } from './me';
 import { useSpots } from './spots';
 
@@ -23,6 +24,8 @@ type Value = {
   supported: boolean;
   on: boolean;
   busy: boolean;
+  /** `true` : les alertes arrivent même application fermée (notifications push). */
+  push: boolean;
   problem: string | null;
   setOn: (next: boolean) => Promise<void>;
   sendTest: () => Promise<void>;
@@ -56,6 +59,8 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   const { spots, refresh } = useSpots();
   const [enabled, setEnabled] = useState<{ owner: string; on: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Ce téléphone est enregistré pour les notifications push : le serveur prévient, plus besoin de vérifier à la main.
+  const [pushed, setPushed] = useState<string | null>(null);
   const [problem, setProblem] = useState<{ owner: string; text: string } | null>(null);
   const on = !!owner && enabled?.owner === owner && enabled.on;
 
@@ -72,7 +77,12 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       const saved = await read(owner);
       // L'autorisation a pu être retirée dans les réglages du téléphone.
       const allowed = saved.on && (await alertsAllowed().catch(() => false));
-      if (alive) setEnabled({ owner, on: allowed });
+      // Le jeton du téléphone peut changer : on le ré-enregistre à chaque ouverture.
+      const registered = allowed && (await registerPush());
+      if (alive) {
+        setEnabled({ owner, on: allowed });
+        setPushed(registered ? owner : null);
+      }
     })();
     return () => {
       alive = false;
@@ -80,7 +90,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   }, [owner]);
 
   useEffect(() => {
-    if (!on || !owner || !server().online) return;
+    if (!on || !owner || !server().online || pushed === owner) return;
     let alive = true;
     let running = false;
     const check = async () => {
@@ -110,7 +120,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       clearInterval(timer);
       back.remove();
     };
-  }, [on, owner, me.lite, refresh]);
+  }, [on, owner, me.lite, refresh, pushed]);
 
   useEffect(() => {
     if (!ready || !alertsSupported()) return;
@@ -139,7 +149,14 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       // Mémoire vidée : en réactivant, on repart d'aujourd'hui.
       await write(owner, { on: next, memory: {} });
       setEnabled({ owner, on: next });
-      if (next) await showAlert('Alertes activées', 'On te préviendra tant que l’application est ouverte.', { kind: 'summary', id: '' });
+      if (next) {
+        const registered = await registerPush();
+        setPushed(registered ? owner : null);
+        await showAlert('Alertes activées', registered ? 'On te préviendra même quand l’application est fermée.' : 'On te préviendra tant que l’application est ouverte.', { kind: 'summary', id: '' });
+      } else {
+        setPushed(null);
+        await unregisterPush();
+      }
     } catch {
       setProblem({ owner, text: FAILED });
     } finally {
@@ -148,7 +165,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
   }, [owner]);
 
   return (
-    <Ctx.Provider value={{ supported: alertsSupported(), on, busy, problem: problem?.owner === owner ? problem.text : null, setOn, sendTest }}>
+    <Ctx.Provider value={{ supported: alertsSupported(), on, busy, push: !!owner && pushed === owner, problem: problem?.owner === owner ? problem.text : null, setOn, sendTest }}>
       {children}
     </Ctx.Provider>
   );

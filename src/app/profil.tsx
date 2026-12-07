@@ -17,6 +17,7 @@ import { Loading } from '@/ui/Loading';
 import { NameForm } from '@/ui/NameForm';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead, sheetText } from '@/ui/SheetHead';
+import { unregisterPush } from '@/lib/push';
 import { ProfilePhoto } from '@/ui/ProfilePhoto';
 import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { colors, fonts } from '@/ui/theme';
@@ -87,6 +88,7 @@ function Parametres() {
                 const sent = me.lists;
                 if (await server().saveLibrary(sent)) apply((m) => (m.lists === sent ? { ...m, listsDirty: false } : m));
               }
+              await unregisterPush();
               apply(signOut);
               await auth().signOut();
               router.replace('/connexion');

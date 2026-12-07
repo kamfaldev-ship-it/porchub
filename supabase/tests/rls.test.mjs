@@ -957,3 +957,87 @@ test('photo de profil : chacun envoie, voit et retire seulement la sienne', asyn
   assert.equal(Number(bucket.file_size_limit), 2097152);
   assert.ok(bucket.allowed_mime_types.every((m) => m.startsWith('image/')));
 });
+
+/* ---------- Notifications push ---------- */
+test('push : jetons privés, un téléphone passe au dernier compte connecté, chacun retire le sien', async () => {
+  const { db, as } = await database();
+  const T1 = 'ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]';
+  await denied(as('authenticated', A, 'select * from public.push_tokens'));
+  await denied(as('authenticated', A, `insert into public.push_tokens (token, user_id) values ('${T1}', '${A}')`));
+  await denied(as('authenticated', A, 'select * from public.push_outbox'));
+  await denied(as('authenticated', A, 'select * from public.push_settings'));
+  await denied(as('anon', null, `select public.register_push_token('${T1}', 'ios')`));
+  await denied(as('authenticated', A, "select public.push_enqueue('" + A + "', 'x', 'y', '{}')"));
+  await as('authenticated', A, `select public.register_push_token('${T1}', 'ios')`);
+  await as('authenticated', A, `select public.register_push_token('${T1}', 'ios')`); // idempotent
+  assert.deepEqual((await db.query('select user_id, platform from public.push_tokens')).rows, [{ user_id: A, platform: 'ios' }]);
+  await assert.rejects(as('authenticated', A, "select public.register_push_token('court', 'ios')"), /check/i);
+  await assert.rejects(as('authenticated', A, `select public.register_push_token('${T1}', 'windows')`), /check/i);
+  await as('authenticated', B, `select public.unregister_push_token('${T1}')`); // pas le sien : sans effet
+  assert.equal((await db.query('select count(*)::int as n from public.push_tokens')).rows[0].n, 1);
+  await as('authenticated', B, `select public.register_push_token('${T1}', 'ios')`); // même téléphone, autre compte
+  assert.deepEqual((await db.query('select user_id from public.push_tokens')).rows, [{ user_id: B }]);
+  await as('authenticated', B, `select public.unregister_push_token('${T1}')`);
+  assert.equal((await db.query('select count(*)::int as n from public.push_tokens')).rows[0].n, 0);
+});
+
+test('push : chaque événement met une notification en file pour la bonne personne, et rien sans téléphone enregistré', async () => {
+  const { db, as } = await database();
+  const TA = 'ExponentPushToken[vendeurvendeurvendeur]';
+  const TB = 'ExponentPushToken[clientclientclientcli]';
+  const outbox = async () => (await db.query('select user_id, title, body, data from public.push_outbox order by id')).rows;
+  await db.exec(`update public.spots set owner_id = '${A}' where id = '${AWA}'`);
+
+  // Aucun téléphone enregistré : rien en file.
+  await db.exec(`update public.spots set published = false where id = '${AWA}'; update public.spots set published = true where id = '${AWA}'`);
+  assert.equal((await outbox()).length, 0);
+
+  await as('authenticated', A, `select public.register_push_token('${TA}', 'ios')`);
+  await as('authenticated', B, `select public.register_push_token('${TB}', 'android')`);
+
+  // Spot mis en ligne, puis refusé / à corriger.
+  await db.exec(`update public.spots set published = false where id = '${AWA}'; update public.spots set published = true where id = '${AWA}'`);
+  await db.exec(`update public.spots set published = false, refusal = 'Adresse imprécise' where id = '${AWA}'`);
+  await db.exec(`update public.spots set published = true, refusal = '' where id = '${AWA}'`);
+  let rows = await outbox();
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title]), [[A, 'Ton spot est en ligne'], [A, 'Ton spot est à corriger'], [A, 'Ton spot est en ligne']]);
+  assert.equal(rows[1].body, 'Adresse imprécise');
+  assert.deepEqual(rows[0].data, { kind: 'spot', id: AWA });
+  await db.exec('delete from public.push_outbox');
+
+  // Nouvel avis d'un client → le vendeur.
+  await as('authenticated', B, publish(4, 'Très tendre'));
+  rows = await outbox();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].user_id, A);
+  assert.equal(rows[0].title, 'Nouvel avis 4 étoiles');
+  assert.match(rows[0].body, /Très tendre/);
+  assert.equal(rows[0].data.kind, 'reviews');
+  const review = rows[0].data.id;
+  await db.exec('delete from public.push_outbox');
+  await assert.rejects(as('authenticated', A, publish(5)), /propre spot/); // le vendeur ne note pas son spot : donc aucun doublon à se notifier
+  assert.equal((await outbox()).length, 0);
+
+  // Réponse du vendeur → l'auteur de l'avis.
+  await as('authenticated', A, `select public.vendor_reply('${review}', 'Merci beaucoup !')`);
+  rows = await outbox();
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title, r.data]), [[B, 'Réponse à ton avis', { kind: 'reply', id: AWA }]]);
+  await as('authenticated', A, `select public.vendor_reply('${review}', 'Merci beaucoup !')`); // même texte : pas de doublon
+  assert.equal((await outbox()).length, 1);
+  await db.exec('delete from public.push_outbox');
+
+  // Vidéo publiée ou refusée → le vendeur, pas pour « en attente ».
+  const { rows: [{ id: video }] } = await db.query(`insert into public.spot_videos (spot_id, owner_id, path, caption, duration) values ('${AWA}', '${A}', '${A}/v9.mp4', 'Porc du jour', 10) returning id`);
+  assert.equal((await outbox()).length, 0);
+  await db.exec(`update public.spot_videos set status = 'approved' where id = '${video}'`);
+  await db.exec(`update public.spot_videos set status = 'refused', refusal = 'Trop sombre' where id = '${video}'`);
+  rows = await outbox();
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title, r.body]), [[A, 'Ta vidéo est publiée', 'Porc du jour'], [A, 'Une vidéo n’est pas passée', 'Trop sombre']]);
+  assert.deepEqual(rows[0].data, { kind: 'video', id: video });
+  await db.exec('delete from public.push_outbox');
+
+  // Téléphone retiré : plus rien en file pour ce compte.
+  await as('authenticated', A, `select public.unregister_push_token('${TA}')`);
+  await db.exec(`update public.spot_videos set status = 'approved' where id = '${video}'`);
+  assert.equal((await outbox()).length, 0);
+});

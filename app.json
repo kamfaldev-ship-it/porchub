@@ -53,6 +53,7 @@
         }
       ],
       "expo-video",
+      "expo-notifications",
       [
         "expo-camera",
         {

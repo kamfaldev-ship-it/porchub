@@ -9,8 +9,8 @@ import { Toggle } from './Toggle';
 
 export function AlertsRow({ style }: { style?: ViewStyle }) {
   const { me } = useMe();
-  const { supported, on, busy, problem, setOn, sendTest } = useAlerts();
-  const hint = !supported ? 'Indisponible sur cet appareil.' : !me.session ? 'Connecte-toi pour recevoir des alertes.' : 'Alertes seulement tant que l’application est ouverte.';
+  const { supported, on, busy, push, problem, setOn, sendTest } = useAlerts();
+  const hint = !supported ? 'Indisponible sur cet appareil.' : !me.session ? 'Connecte-toi pour recevoir des alertes.' : on && push ? 'Alertes même quand l’application est fermée.' : 'Alertes seulement tant que l’application est ouverte.';
 
   return (
     <View style={style}>
