@@ -5,17 +5,19 @@ import { formatDistance, formatPrice, formatRating } from '@/data/logic';
 import { isFavorite } from '@/data/me';
 import type { Spot } from '@/data/spots';
 import { useMe } from '@/state/me';
+import type { Offer } from '@/data/offers';
 import { StatusBadge } from './Badge';
+import { OfferTag } from './OfferBanner';
 import { Icon } from './Icon';
 import { Appear, Pop, Press, stagger } from './motion';
 import { colors, fonts } from './theme';
 
 export const priceRange = (s: Spot) => `${formatPrice(s.priceMin)} – ${formatPrice(s.priceMax)} F`;
 
-type Props = { spot: Spot; open: boolean; distance: number; video?: boolean; onPress: () => void; index?: number };
+type Props = { spot: Spot; open: boolean; distance: number; video?: boolean; onPress: () => void; index?: number; offer?: Offer };
 
 /** Carte de spot (SpotItem.dc.html), avec ou sans vignette vidéo. */
-export function SpotItem({ spot, open, distance, video, onPress, index }: Props) {
+export function SpotItem({ spot, open, distance, video, onPress, index, offer }: Props) {
   const { me } = useMe();
   const favorite = isFavorite(me, spot.id);
   const showThumb = Boolean(video) && !me.lite;
@@ -56,6 +58,7 @@ export function SpotItem({ spot, open, distance, video, onPress, index }: Props)
           <StatusBadge open={open} />
           <Text style={styles.price}>{priceRange(spot)}</Text>
         </View>
+        {offer && <View accessibilityLabel={`Offre du jour : ${offer.title}`}><OfferTag /></View>}
       </View>
     </Press>
     </Appear>

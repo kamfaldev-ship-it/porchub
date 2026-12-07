@@ -12,7 +12,7 @@ export function fakeSupabase() {
   const users = new Map(); // numéro 225XXXXXXXXXX → { id, phone, name, password, pin?, recup?, fails? }
   let nextId = 1;
   // Données partagées entre les « téléphones » du robot.
-  const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], events: [], videos: [], files: new Map(), admins: new Map(), adminLog: [], settings: ADMIN_DEFAULTS(), notices: [], suspended: new Map(), broken: new Set(), slow: new Set() };
+  const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], offers: [], events: [], videos: [], files: new Map(), admins: new Map(), adminLog: [], settings: ADMIN_DEFAULTS(), notices: [], suspended: new Map(), broken: new Set(), slow: new Set() };
   const now = () => '2026-11-26T19:00:00Z';
   const uuid = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`;
   const noted = (id) => {
@@ -182,6 +182,7 @@ export function fakeSupabase() {
         .map((r) => ({ id: r.id, author_id: r.user_id, author: name(r.user_id), commune: r.commune, stars: r.stars, body: r.body, updated_at: r.updated_at })));
     }
     const day = new Date('2026-11-26T19:00:00Z').toISOString().slice(0, 10);
+    if (url.pathname === '/rest/v1/rpc/active_offers') return send(200, db.offers.filter((o) => !o.stopped && Date.parse(o.ends_at) > Date.now() && db.vendorSpots.some((s) => s.id === o.spot_id && s.published)).map(({ spot_id, title, details, price, ends_at }) => ({ spot_id, title, details, price, ends_at })));
     if (url.pathname === '/rest/v1/rpc/spot_closures') return send(200, db.vendorSpots.filter((s) => s.published && s.closed_until).map((s) => ({ spot_id: s.id, closed_until: s.closed_until })));
     if (url.pathname === '/rest/v1/rpc/spot_replies') return send(200, db.reviews.filter((r) => r.spot_id === body.p_spot && r.reply).map((r) => ({ review_id: r.id, mine: r.user_id === me?.id, reply: r.reply })));
     if (url.pathname === '/rest/v1/rpc/record_event') {
@@ -225,6 +226,17 @@ export function fakeSupabase() {
       if (!gone) return send(400, { code: 'P0001', message: 'Vidéo introuvable' });
       db.videos = db.videos.filter((v) => v !== gone);
       return send(200, gone.path);
+    }
+    if (/rpc\/vendor_(my_offer|offer_publish|offer_stop)$/.test(url.pathname)) {
+      const spot = db.vendorSpots.find((s) => s.owner === me.id && s.published);
+      if (!spot) return send(400, { code: 'P0001', message: 'Spot pas encore en ligne' });
+      const action = url.pathname.split('/').pop();
+      const live = () => db.offers.filter((o) => o.spot_id === spot.id && !o.stopped && Date.parse(o.ends_at) > Date.now());
+      if (action === 'vendor_my_offer') return send(200, live().slice(-1));
+      if (action === 'vendor_offer_stop') { live().forEach((o) => { o.stopped = true; }); return send(204); }
+      live().forEach((o) => { o.stopped = true; });
+      db.offers.push({ id: uuid(), spot_id: spot.id, title: body.p_title, details: body.p_details, price: body.p_price, ends_at: new Date(Date.now() + body.p_hours * 3600e3).toISOString() });
+      return send(200, uuid());
     }
     if (url.pathname.startsWith('/rest/v1/rpc/vendor_')) {
       const spot = db.vendorSpots.find((s) => s.owner === me.id);

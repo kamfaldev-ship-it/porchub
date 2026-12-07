@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Result } from '@/auth/backend';
 import type { MenuItem, Review } from './details';
+import { Offer, parseOffer } from './offers';
 import { Blocked, CRITERIA_NAMES, FavList, MyReview, parseLists } from './me';
 import { EventKind, Identity, parseSpace, VendorSpace } from './space';
 import { DayHours, isSpotType, Spot } from './spots';
@@ -56,6 +57,12 @@ export type Remote = {
   uploadVideo: (video: LocalVideo, caption: string, seconds: number) => Promise<Result & { id?: string }>;
   orderVideos: (ids: string[]) => Promise<Result>;
   deleteVideo: (id: string) => Promise<Result>;
+  /** Offres du jour en cours, tous spots confondus ; `undefined` si le serveur ne répond pas. */
+  offers: () => Promise<Offer[] | undefined>;
+  /** L'offre en cours de ce vendeur ; `null` : aucune. */
+  myOffer: () => Promise<Offer | null | undefined>;
+  publishOffer: (title: string, details: string, price: number | null, hours: number) => Promise<Result>;
+  stopOffer: () => Promise<Result>;
   /** Messages de l'équipe (« Avertir ») pas encore lus ; liste vide si rien ou si le serveur ne répond pas. */
   notices: () => Promise<TeamNotice[]>;
   seenNotice: (id: string) => Promise<boolean>;
@@ -105,6 +112,7 @@ export function dataMessage(error: Failure) {
   if (/Spot pas encore en ligne/.test(error.message ?? '')) return 'Ton spot n’est pas en ligne pour le moment.';
   if (/Avis introuvable/.test(error.message ?? '')) return 'Cet avis n’est plus là.';
   if (/Trop de vidéos/.test(error.message ?? '')) return 'Tu as déjà 6 vidéos. Retires-en une avant d’en ajouter.';
+  if (/Trop d’offres/.test(error.message ?? '')) return 'Tu as déjà publié 5 offres aujourd’hui. Reviens demain.';
   if (/Aucun spot/.test(error.message ?? '')) return 'Inscris d’abord ton spot.';
   if (/VIDEO_INVALIDE|mime type|maximum allowed size|Payload too large/i.test(error.message ?? '')) return 'Cette vidéo a été refusée par le serveur : trop longue, trop lourde ou format non accepté.';
   if (/Bucket not found/i.test(error.message ?? '')) return 'Cette partie n’est pas encore activée sur le serveur.';
@@ -281,6 +289,21 @@ export function supabaseRemote(client: SupabaseClient): Remote {
     savePhone: (digits) => call('vendor_save_phone', { p_phone: digits ? `+225${digits}` : '' }),
     requestIdentity: (identity) => call('vendor_request_identity', { p: identity }),
     replyToReview: (reviewId, text) => call('vendor_reply', { p_review: reviewId, p_text: text }),
+    offers: () =>
+      attempt(nothing, async () => {
+        const { data, error } = await client.rpc('active_offers');
+        if (error || !Array.isArray(data)) return undefined;
+        return data.flatMap((row: any) => parseOffer(row) ?? []);
+      }),
+    myOffer: () =>
+      attempt(nothing, async () => {
+        if (!(await userId())) return undefined;
+        const { data, error } = await client.rpc('vendor_my_offer');
+        if (error || !Array.isArray(data)) return undefined;
+        return data.length ? parseOffer({ ...data[0], spot_id: 'moi' }) : null;
+      }),
+    publishOffer: (title, details, price, hours) => call('vendor_offer_publish', { p_title: title, p_details: details, p_price: price, p_hours: hours }),
+    stopOffer: () => call('vendor_offer_stop', {}),
     media: (spotId) =>
       attempt((): Media[] => [], async () => {
         const { data, error } = await client.rpc('spot_media', { p_spot: spotId });
@@ -355,6 +378,10 @@ export const localRemote: Remote = {
   savePhone: async () => ok,
   requestIdentity: async () => ok,
   replyToReview: async () => ok,
+  offers: async () => [],
+  myOffer: async () => null,
+  publishOffer: async () => ok,
+  stopOffer: async () => ok,
   media: async () => [],
   videos: async () => [],
   videoUrl: async () => undefined,

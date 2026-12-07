@@ -11,6 +11,8 @@ import { usePreferences } from '@/state/preferences';
 import { useOrigin, useSearch } from '@/state/search';
 import { useSpots } from '@/state/spots';
 import { useNow } from '@/state/useNow';
+import { useOffers } from '@/state/useOffers';
+import { timeLeft } from '@/data/offers';
 import { Btn } from '@/ui/Btn';
 import { Chip } from '@/ui/Chip';
 import { FilterButton } from '@/ui/FilterButton';
@@ -37,6 +39,7 @@ function VueListe() {
   const pull = usePull(refresh);
   const space = useTabbarSpace();
   const now = useNow();
+  const { offers, bySpot } = useOffers(now.getTime());
   const [sort, setSort] = useState<Sort>('Distance');
   const [selected, setSelected] = useState<Spot | null>(null);
   const spots = useMemo(() => sortSpots(filterSpots(allSpots, criteria, now, origin), sort, now, origin), [allSpots, criteria, now, origin, sort]);
@@ -79,7 +82,27 @@ function VueListe() {
         refreshing={pull.refreshing}
         onRefresh={pull.onRefresh}
         contentContainerStyle={[styles.list, { paddingBottom: space }]}
-        renderItem={({ item, index }) => <SpotItem video index={index} spot={item} open={openStatus(item, now).open} distance={distanceMeters(origin, item)} onPress={() => setSelected(item)} />}
+        renderItem={({ item, index }) => <SpotItem video index={index} spot={item} offer={bySpot.get(item.id)} open={openStatus(item, now).open} distance={distanceMeters(origin, item)} onPress={() => setSelected(item)} />}
+        ListHeaderComponent={
+          offers.length > 0 ? (
+            <View style={styles.offers}>
+              <Text accessibilityRole="header" style={styles.offersTitle}>Offres du jour</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                {offers.flatMap((o) => {
+                  const spot = allSpots.find((s) => s.id === o.spotId);
+                  if (!spot) return [];
+                  return [
+                    <Pressable key={o.spotId} accessibilityRole="button" accessibilityLabel={`Offre chez ${spot.name} : ${o.title}`} onPress={() => router.push({ pathname: '/spot/[id]', params: { id: spot.id } })} style={styles.offerCard}>
+                      <Text numberOfLines={1} style={styles.offerSpot}>{spot.name}</Text>
+                      <Text numberOfLines={2} style={styles.offerText}>{o.title}</Text>
+                      <Text style={styles.offerLeft}>{timeLeft(o.endsAt, now.getTime())}</Text>
+                    </Pressable>,
+                  ];
+                })}
+              </ScrollView>
+            </View>
+          ) : undefined
+        }
         ListEmptyComponent={
           <View style={styles.empty}>
             <Mascot mood="triste" size={130} live />
@@ -98,6 +121,12 @@ function VueListe() {
 }
 
 const styles = StyleSheet.create({
+  offers: { marginBottom: 14, gap: 8 },
+  offersTitle: { fontFamily: fonts.display, fontSize: 20, color: colors.brun },
+  offerCard: { width: 210, minHeight: 96, backgroundColor: colors.peche, borderRadius: 20, borderWidth: 1.5, borderColor: colors.orange, padding: 12, gap: 3 },
+  offerSpot: { fontFamily: fonts.textBold, fontSize: 13, color: colors.orangeFonce },
+  offerText: { fontFamily: fonts.display, fontSize: 17, lineHeight: 20, color: colors.brun },
+  offerLeft: { fontFamily: fonts.textSemi, fontSize: 13, color: colors.brunDoux },
   root: { flex: 1, backgroundColor: colors.creme },
   header: { paddingTop: 12, paddingBottom: 6 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16 },

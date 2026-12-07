@@ -16,6 +16,8 @@ import { useMe } from '@/state/me';
 import { usePreferences } from '@/state/preferences';
 import { useNow } from '@/state/useNow';
 import { StatusBadge } from '@/ui/Badge';
+import { OfferBanner } from '@/ui/OfferBanner';
+import { useOffers } from '@/state/useOffers';
 import { Btn } from '@/ui/Btn';
 import { Chip } from '@/ui/Chip';
 import { Icon, IconName } from '@/ui/Icon';
@@ -47,6 +49,7 @@ const MINE = 'mon-avis';
 function Fiche({ spot }: { spot: Spot }) {
   const insets = useSafeAreaInsets();
   const now = useNow();
+  const offer = useOffers(now.getTime()).bySpot.get(spot.id);
   const [media, setMedia] = useState(0);
   const [filter, setFilter] = useState<ReviewFilter>('Tous');
   const { me, apply } = useMe();
@@ -117,6 +120,7 @@ function Fiche({ spot }: { spot: Spot }) {
             ))}
           </ScrollView>}
 
+          {offer && <OfferBanner offer={offer} now={now.getTime()} />}
           <Text accessibilityRole="header" style={styles.name}>{spot.name}</Text>
           <View style={{ flexDirection: 'row' }}>
             <StatusBadge open={openStatus(spot, now).open} />

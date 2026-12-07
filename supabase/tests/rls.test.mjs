@@ -1088,3 +1088,63 @@ test('push clients : nouveau spot dans ma commune, nouvelle vidéo et suspension
   assert.ok(rows.some((r) => r.user_id === C && r.title === 'Un de tes favoris est indisponible'));
   assert.ok(rows.every((r) => r.user_id !== B)); // B n'a pas ce spot en favori
 });
+
+/* ---------- Offres du jour ---------- */
+test('offres : seul le vendeur d’un spot en ligne publie ; une seule offre active ; 5 par jour ; lecture publique des offres en cours', async () => {
+  const { db, as } = await database();
+  await db.exec(`update public.spots set owner_id = '${A}', is_test = false, published = true where id = '${AWA}'`);
+  const publish = (who, title, hours = 6, price = 'null') => as('authenticated', who, `select public.vendor_offer_publish('${title}', 'Sur place', ${price}, ${hours})`);
+  await denied(as('anon', null, "select public.vendor_offer_publish('Offre', '', null, 6)"));
+  await denied(as('authenticated', A, 'select * from public.offers'));
+  await assert.rejects(publish(B, 'Offre pirate'), /pas encore en ligne/); // B n'a pas de spot
+  await assert.rejects(publish(A, 'ab'), /SPOT_INVALIDE/);
+  await assert.rejects(publish(A, 'Offre', 5), /SPOT_INVALIDE/); // durée non proposée
+  await assert.rejects(publish(A, 'Offre', 6, '0'), /SPOT_INVALIDE/);
+  assert.equal((await as('anon', null, 'select * from public.active_offers()')).rows.length, 0);
+
+  await publish(A, 'Braisé -10 %', 6, '2500');
+  await publish(A, 'Poulet offert', 3); // remplace la première
+  let rows = (await as('anon', null, 'select * from public.active_offers()')).rows;
+  assert.deepEqual(rows.map((r) => [r.spot_id, r.title, r.price]), [[AWA, 'Poulet offert', null]]);
+  const mine = (await as('authenticated', A, 'select * from public.vendor_my_offer()')).rows;
+  assert.equal(mine[0].title, 'Poulet offert');
+  assert.equal((await as('authenticated', B, "select 1 from public.vendor_my_offer()").catch(() => ({ rows: [] }))).rows.length, 0);
+
+  // Un spot retiré de la carte n'a plus d'offre visible.
+  await db.exec(`update public.spots set published = false where id = '${AWA}'`);
+  assert.equal((await as('anon', null, 'select * from public.active_offers()')).rows.length, 0);
+  await db.exec(`update public.spots set published = true where id = '${AWA}'`);
+  assert.equal((await as('anon', null, 'select * from public.active_offers()')).rows.length, 1);
+
+  // Une offre échue disparaît toute seule.
+  await db.exec(`update public.offers set ends_at = now() - interval '1 minute'`);
+  assert.equal((await as('anon', null, 'select * from public.active_offers()')).rows.length, 0);
+  assert.equal((await as('authenticated', A, 'select * from public.vendor_my_offer()')).rows.length, 0);
+
+  // Arrêt à la main.
+  await publish(A, 'Menu du jour');
+  await as('authenticated', A, 'select public.vendor_offer_stop()');
+  assert.equal((await as('anon', null, 'select * from public.active_offers()')).rows.length, 0);
+
+  // Limite de 5 par 24 h (3 déjà publiées + 2).
+  await publish(A, 'Offre quatre');
+  await publish(A, 'Offre cinq');
+  await assert.rejects(publish(A, 'Une de trop'), /Trop d’offres/);
+});
+
+test('offres : une nouvelle offre prévient ceux qui ont le spot en favori (réglage actif), pas le vendeur', async () => {
+  const { db, as } = await database();
+  const C = '00000000-0000-0000-0000-0000000000c0';
+  await db.exec(`insert into auth.users (id) values ('${C}') on conflict do nothing`);
+  await db.exec(`update public.spots set owner_id = '${A}', is_test = false, published = true where id = '${AWA}'`);
+  await as('authenticated', A, "select public.register_push_token('ExponentPushToken[vendeurvendeurvendeur]', 'ios', '', true)");
+  await as('authenticated', B, "select public.register_push_token('ExponentPushToken[clientclientclientcli]', 'ios', '', true)");
+  await as('authenticated', C, "select public.register_push_token('ExponentPushToken[autreautreautreautre1]', 'ios', '', false)");
+  for (const u of [B, C]) await db.exec(`insert into public.libraries (user_id, lists) values ('${u}', '[{"id":"p","name":"P","spotIds":["${AWA}"]}]')`);
+  await as('authenticated', A, "select public.vendor_offer_publish('Braisé -10 %', '', null, 6)");
+  const out = (await db.query('select user_id, title, body from public.push_outbox order by id')).rows;
+  assert.equal(out.length, 1); // B oui ; C a coupé « Mes favoris » ; A est le vendeur
+  assert.equal(out[0].user_id, B);
+  assert.match(out[0].title, /^Offre chez /);
+  assert.equal(out[0].body, 'Braisé -10 %');
+});

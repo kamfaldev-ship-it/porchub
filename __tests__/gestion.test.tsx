@@ -300,3 +300,50 @@ describe('écrans de gestion', () => {
   });
 
 });
+
+describe('offre du jour (vendeur)', () => {
+  const live = { spotId: 'v-1', title: 'Braisé -10 % ce soir', details: '', price: null, endsAt: NOW.getTime() + 2 * 3600e3 };
+
+  test('publier : contrôles de saisie, durée choisie, prix facultatif, puis arrêter', async () => {
+    let current: typeof live | null = null;
+    const publishOffer = jest.fn(async () => ({ ok: true as const }));
+    const stopOffer = jest.fn(async () => ({ ok: true as const }));
+    online({ myOffer: async () => current, publishOffer, stopOffer });
+    await start('/vendeur/gestion/offre');
+    await press('Publier l’offre');
+    expect(sees(/quelques mots/)).toBe(true);
+    expect(publishOffer).not.toHaveBeenCalled();
+    await type('Ton offre', 'Braisé -10 % ce soir');
+    await type('Prix en francs (facultatif)', '25a00');
+    await press('12 h');
+    current = live;
+    await press('Publier l’offre');
+    await wait();
+    expect(publishOffer).toHaveBeenCalledWith('Braisé -10 % ce soir', '', 2500, 12);
+    // L'offre en cours s'affiche, avec le moyen de l'arrêter ou de la remplacer.
+    expect(sees(/EN LIGNE · ENCORE 2 H/)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Remplacer mon offre' })).toBeTruthy();
+    current = null;
+    await press('Arrêter l’offre');
+    await wait();
+    expect(stopOffer).toHaveBeenCalledTimes(1);
+    expect(sees(/EN LIGNE/)).toBe(false);
+  });
+
+  test('refus du serveur (5 offres par jour) : le message s’affiche', async () => {
+    online({ myOffer: async () => null, publishOffer: async () => ({ ok: false as const, message: 'Tu as déjà publié 5 offres aujourd’hui. Reviens demain.' }) });
+    await start('/vendeur/gestion/offre');
+    await type('Ton offre', 'Poulet offert');
+    await press('Publier l’offre');
+    await wait();
+    expect(sees('Tu as déjà publié 5 offres aujourd’hui. Reviens demain.')).toBe(true);
+  });
+
+  test('« Ma fiche » mène à l’offre du jour', async () => {
+    online({ myOffer: async () => null });
+    await start('/vendeur/gestion/fiche');
+    await press('Offre du jour');
+    await wait();
+    expect(screen).toHavePathname('/vendeur/gestion/offre');
+  });
+});
