@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
+import { useMe } from '@/state/me';
 import { usePreferences } from '@/state/preferences';
 import { Btn } from '@/ui/Btn';
 import { Mascot } from '@/ui/Mascot';
-import { Appear, Float } from '@/ui/motion';
+import { Appear } from '@/ui/motion';
 import { Screen } from '@/ui/Onboarding';
 import { colors, fonts } from '@/ui/theme';
 
@@ -14,16 +15,17 @@ const START = 520;
 /** 01 · Splash */
 export default function Splash() {
   const { onboarded, ready } = usePreferences();
+  const { me, ready: meReady } = useMe();
+  // Compte obligatoire : la connexion d'abord, puis la présentation (première fois) ou l'accueil.
+  const start = () => router[me.session && onboarded ? 'replace' : 'push'](!me.session ? '/connexion' : onboarded ? '/accueil' : '/onboarding/valeur');
   return (
     <Screen background={colors.brun}>
       <StatusBar style="light" />
       <View style={styles.center}>
-        {/* Le halo apparaît, la mascotte y tombe en rebondissant, puis le nom et le slogan arrivent. */}
+        {/* Le halo et la mascotte apparaissent, puis le nom et le slogan arrivent. */}
         <Appear from={0} duration={360} delay={START}>
           <View style={styles.halo}>
-            <Float delay={START + 140}>
-              <Mascot mood="content" size={200} />
-            </Float>
+            <Mascot mood="content" size={200} />
           </View>
         </Appear>
         <Appear delay={START + 360}>
@@ -36,7 +38,7 @@ export default function Splash() {
         </Appear>
       </View>
       <Appear delay={START + 580}>
-        <Btn label="Commencer" disabled={!ready} onPress={() => (onboarded ? router.replace('/accueil') : router.push('/onboarding/valeur'))} />
+        <Btn label="Commencer" disabled={!ready || !meReady} onPress={start} />
       </Appear>
     </Screen>
   );

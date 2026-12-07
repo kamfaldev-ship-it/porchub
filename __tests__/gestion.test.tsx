@@ -8,6 +8,7 @@ import { openStatus } from '@/data/logic';
 import { server } from '@/data/server';
 import { addDays, dailyViews, frenchDay, itemError, notices, parseSpace, periodTotal, rangeError, removeItem, reviewsFor, Stat, timeAgo, todayStatus, unreadCount, VendorSpace } from '@/data/space';
 import { Spot, SPOTS } from '@/data/spots';
+import { SUPPORT } from '@/data/support';
 
 const PHONE = '0700000001';
 // Jeudi 26 novembre 2026, 19 h à Abidjan.
@@ -139,7 +140,7 @@ describe('écrans de gestion', () => {
   test('sans compte : connexion ; sans spot en ligne : page de suivi ; serveur muet : réessayer', async () => {
     online();
     await start('/vendeur/gestion', null);
-    expect(screen.getByLabelText('Ton numéro de téléphone')).toBeTruthy();
+    expect(screen.getByLabelText('Ton numéro WhatsApp')).toBeTruthy();
     space = null;
     await start('/vendeur/gestion');
     expect(sees('Pas encore de spot')).toBe(true);
@@ -282,8 +283,12 @@ describe('écrans de gestion', () => {
     await wait();
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
     await press('Aide et contact');
+    // Le WhatsApp du support est celui du propriétaire ; il n'y a pas encore de numéro pour les appels.
     await press('Écrire sur WhatsApp');
-    expect(open).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(`https://wa.me/${SUPPORT.whatsapp!.replace(/\D/g, '')}`);
+    await press('Appeler le support');
+    expect(open).toHaveBeenCalledTimes(1);
     expect(sees(/sera ajouté avant le lancement/)).toBe(true);
     await press('Combien ça coûte ?');
     expect(sees(/gratuite/)).toBe(true);

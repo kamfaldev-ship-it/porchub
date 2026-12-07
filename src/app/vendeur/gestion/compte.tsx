@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { auth } from '@/auth';
-import { fullPhone, initials, signOut } from '@/data/me';
+import { accountLabel, initials, signOut } from '@/data/me';
 import { notices, unreadCount, VendorSpace } from '@/data/space';
 import { videoNotices } from '@/data/videos';
 import { goTo } from '@/nav';
@@ -39,7 +39,7 @@ function Compte({ space }: { space: VendorSpace }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{space.spot.name}</Text>
-          {me.session && <Text style={styles.phone}>{fullPhone(me.session)}</Text>}
+          {me.session && <Text style={styles.phone}>{accountLabel(me.session)}</Text>}
         </View>
       </View>
       <Rows>

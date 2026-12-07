@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { can, ROLE_NAMES } from '@/admin/api';
+import { auth } from '@/auth';
 import { lastSeen, plural, shortDate } from '@/admin/format';
 import { useAdmin, useLoad } from '@/admin/session';
 import { A, Bone, Button, Card, Crumbs, DeleteDialog, Empty, ErrorLine, Failed, Kpi, Page, Pill, ReasonDialog, ReasonRequest, styles as ui, SuccessToast, T, useNotice } from '@/admin/ui';
@@ -19,6 +20,8 @@ export default function Utilisateur() {
   const [phone, setPhone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [recup, setRecup] = useState<{ code: string; expire: string } | null>(null);
+  const [recupBusy, setRecupBusy] = useState(false);
   const toast = useNotice();
   const back = () => router.push('/admin/utilisateurs');
   const crumbs = <Crumbs items={[{ label: 'Utilisateurs', onPress: back }, { label: data?.name ?? '…' }]} />;
@@ -70,6 +73,14 @@ export default function Utilisateur() {
     } finally {
       setBusy(false);
     }
+  };
+  const giveCode = async () => {
+    setRecupBusy(true);
+    setProblem(null);
+    const r = await auth().codeRecuperation(u.id);
+    setRecupBusy(false);
+    if (r.ok) setRecup({ code: r.code, expire: r.expire });
+    else setProblem(r.message);
   };
   const reveal = () =>
     setReason({
@@ -124,6 +135,19 @@ export default function Utilisateur() {
               <Button label="Ouvrir la fiche" icon="home" onPress={() => router.push({ pathname: '/admin/restaurants/[id]', params: { id: u.spot?.id ?? '' } })} />
             </Card>
           )}
+          <Card title="Connexion">
+            {recup ? (
+              <>
+                <Text selectable style={st.code}>{recup.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</Text>
+                <Text style={[T.body, { lineHeight: 23 }]}>Code de récupération valable jusqu’au {shortDate(recup.expire)}. Envoie-le sur WhatsApp à son numéro, et à personne d’autre : il lui permet de reprendre son compte sur un nouveau téléphone, ou de choisir un nouveau code vendeur. Le numéro est aussi débloqué.</Text>
+              </>
+            ) : (
+              <>
+                <Text style={[T.body, { lineHeight: 23, marginBottom: 14 }]}>Nouveau téléphone, code vendeur oublié ou compte bloqué ? Vérifie d’abord que la demande vient bien de son WhatsApp.</Text>
+                {moderator && <Button label="Donner un code de récupération" icon="lock" busy={recupBusy} onPress={() => void giveCode()} />}
+              </>
+            )}
+          </Card>
           <Card title="Vie privée">
             <Text style={[T.body, { lineHeight: 23, marginBottom: 14 }]}>
               {phone ? `Numéro : ${phone}` : 'Le numéro est masqué. Pour le voir en entier, une raison est demandée et la consultation est journalisée.'}
@@ -152,5 +176,6 @@ export default function Utilisateur() {
 
 const st = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: A.line },
+  code: { fontFamily: 'monospace', fontSize: 34, letterSpacing: 4, color: colors.brun, marginBottom: 10 },
   banner: { backgroundColor: A.redBg, borderRadius: 16, padding: 16, borderLeftWidth: 4, borderLeftColor: colors.rouge },
 });

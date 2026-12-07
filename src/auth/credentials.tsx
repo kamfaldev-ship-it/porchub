@@ -1,142 +1,174 @@
-/** Numéro et mot de passe : mêmes contrôles pour la connexion client et l'inscription vendeur. */
+/**
+ * Champs et contrôles partagés par les écrans de connexion (client, vendeur, récupération, équipe).
+ * Clients : prénom + numéro WhatsApp saisi deux fois. Vendeurs : en plus, un code à 4 chiffres saisi deux fois.
+ */
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatPhone, isValidPhone, phoneDigits, signIn } from '@/data/me';
-import { useMe } from '@/state/me';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { formatPhone, isValidPhone, MAX_NAME, phoneDigits } from '@/data/me';
+import { SUPPORT } from '@/data/support';
 import { TextField } from '@/ui/TextField';
 import { colors, fonts } from '@/ui/theme';
-import { MAX_PASSWORD, MIN_PASSWORD } from './backend';
-import { auth } from '.';
+import type { Raison, Result } from './backend';
 
-export type Mode = 'connexion' | 'inscription';
+/* ---------- Contrôles (fonctions pures, testées) ---------- */
 
-/** `onDone` n'est appelé que si la personne n'a pas quitté l'écran pendant l'attente. */
-export function useCredentials(initial: Mode, onDone: (used: Mode) => void) {
-  const { apply } = useMe();
-  const [mode, setMode] = useState<Mode>(initial);
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [again, setAgain] = useState('');
-  const [visible, setVisible] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+export function checkName(name: string) {
+  return name.trim() ? null : 'Écris ton prénom.';
+}
+
+export function checkPhones(phone: string, again: string) {
+  if (!isValidPhone(phone)) return 'Entre un numéro à 10 chiffres qui commence par 0.';
+  if (again !== phone) return 'Les deux numéros ne sont pas pareils. Vérifie-les.';
+  return null;
+}
+
+export function checkCode(code: string) {
+  return /^\d{4}$/.test(code) ? null : 'Ton code doit avoir 4 chiffres.';
+}
+
+/** Même règle que la fonction « compte » : 0000, 1234, 9876… sont refusés. */
+export function easyCode(code: string) {
+  const d = [...code].map(Number);
+  const steps = d.slice(1).map((x, i) => x - d[i]);
+  return [0, 1, -1].some((s) => steps.every((p) => p === s));
+}
+
+/** Nouveau code, saisi deux fois. */
+export function checkCodes(code: string, again: string) {
+  return checkCode(code) ?? (easyCode(code) ? 'Ce code est trop facile à deviner (1234, 0000…). Choisis-en un autre.' : null) ?? (again !== code ? 'Les deux codes ne sont pas pareils.' : null);
+}
+
+/** Contact du support : WhatsApp si le numéro est connu, sinon e-mail. */
+export function openSupport(about: string) {
+  const text = encodeURIComponent(`Bonjour PorcHub, ${about}`);
+  const url = SUPPORT.whatsapp ? `https://wa.me/${SUPPORT.whatsapp.replace(/\D/g, '')}?text=${text}` : `mailto:${SUPPORT.email}?subject=${encodeURIComponent('Mon compte PorcHub')}&body=${text}`;
+  Linking.openURL(url).catch(() => {});
+}
+
+/* ---------- Action en cours : un seul envoi à la fois, rien ne bouge si l'écran est fermé ---------- */
+
+export function useAction() {
   const [busy, setBusy] = useState(false);
-  const sending = useRef(false); // bloque le double toucher avant le nouveau rendu
+  const [error, setError] = useState<string | null>(null);
+  const [raison, setRaison] = useState<Raison | null>(null);
+  const running = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
 
-  const signing = mode === 'inscription';
-  const edit = (set: (v: string) => void) => (v: string) => { set(v); setError(null); };
-  const switchMode = () => {
-    setMode(signing ? 'connexion' : 'inscription');
-    setPassword('');
-    setAgain('');
-    setError(null);
-  };
-
-  const invalid = () => {
-    if (!isValidPhone(phone)) return 'Entre un numéro à 10 chiffres qui commence par 0.';
-    if (!password) return 'Entre ton mot de passe.';
-    if (!signing) return null;
-    if (password.length < MIN_PASSWORD) return `Choisis un mot de passe d’au moins ${MIN_PASSWORD} caractères.`;
-    return password === again ? null : 'Les deux mots de passe sont différents.';
-  };
-
-  const send = async () => {
-    if (sending.current) return;
-    const problem = invalid();
-    if (problem) return setError(problem);
-    sending.current = true;
+  /** `problem` : erreur de saisie trouvée avant l'envoi. `onDone` n'est appelé qu'en cas de réussite. */
+  const run = async (problem: string | null, work: () => Promise<Result>, onDone: () => void) => {
+    if (running.current) return;
+    if (problem) {
+      setError(problem);
+      setRaison(null);
+      return;
+    }
+    running.current = true;
     setBusy(true);
     setError(null);
-    const result = await (signing ? auth().signUp(phone, password) : auth().signIn(phone, password));
-    sending.current = false;
-    if (result.ok) apply((m) => signIn(m, phone));
-    // La personne a pu quitter l'écran pendant l'attente : on ne la déplace pas.
-    if (!alive.current) return;
-    setBusy(false);
-    if (!result.ok) return setError(result.message);
-    onDone(mode);
+    setRaison(null);
+    try {
+      const result = await work();
+      if (!alive.current) return;
+      if (result.ok) return onDone();
+      setError(result.message);
+      setRaison(result.raison ?? null);
+    } finally {
+      running.current = false;
+      if (alive.current) setBusy(false);
+    }
   };
-
-  return {
-    signing, busy, error, switchMode, send,
-    fields: { signing, phone, password, again, visible, setPhone: edit(setPhone), setPassword: edit(setPassword), setAgain: edit(setAgain), toggle: () => setVisible(!visible), submit: () => { void send(); } },
-  };
+  const clear = () => { setError(null); setRaison(null); };
+  return { busy, error, raison, run, clear };
 }
 
-export function CredentialFields({ signing, phone, password, again, visible, setPhone, setPassword, setAgain, toggle, submit }: ReturnType<typeof useCredentials>['fields']) {
+/* ---------- Champs ---------- */
+
+export function NameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <View>
-      <Text style={styles.label}>Ton numéro de téléphone</Text>
+      <Text style={styles.label}>Ton prénom</Text>
+      <TextField
+        accessibilityLabel="Ton prénom"
+        placeholder="Aya"
+        autoCapitalize="words"
+        autoComplete="given-name"
+        textContentType="givenName"
+        maxLength={MAX_NAME}
+        value={value}
+        onChangeText={onChange}
+      />
+    </View>
+  );
+}
+
+export function PhoneField({ label, value, onChange, onSubmit, hint }: { label: string; value: string; onChange: (v: string) => void; onSubmit?: () => void; hint?: string }) {
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
       <View style={styles.row}>
         <View style={styles.prefix}>
           <Text style={styles.prefixText}>+225</Text>
         </View>
         <TextField
-          accessibilityLabel="Ton numéro de téléphone"
-          placeholder="10 chiffres"
+          accessibilityLabel={label}
+          placeholder="07 00 00 00 00"
           keyboardType="number-pad"
           autoComplete="tel"
           textContentType="telephoneNumber"
-          value={formatPhone(phone)}
+          value={formatPhone(value)}
           maxLength={14}
-          onChangeText={(t) => setPhone(phoneDigits(t))}
+          onChangeText={(t) => onChange(phoneDigits(t))}
+          onSubmitEditing={onSubmit}
           style={{ flex: 1, minWidth: 0 }}
         />
       </View>
-
-      <View style={styles.passwordHead}>
-        <Text style={[styles.label, { marginBottom: 0 }]}>Mot de passe</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onPress={toggle} style={styles.show}>
-          <Text style={styles.linkSmall}>{visible ? 'Masquer' : 'Afficher'}</Text>
-        </Pressable>
-      </View>
-      <TextField
-        accessibilityLabel="Mot de passe"
-        placeholder={signing ? `${MIN_PASSWORD} caractères au moins` : 'Ton mot de passe'}
-        secureTextEntry={!visible}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete={signing ? 'new-password' : 'current-password'}
-        textContentType={signing ? 'newPassword' : 'password'}
-        maxLength={MAX_PASSWORD}
-        value={password}
-        onChangeText={setPassword}
-        onSubmitEditing={signing ? undefined : submit}
-      />
-      {signing && (
-        <>
-          <Text style={[styles.label, { marginTop: 14 }]}>Répète le mot de passe</Text>
-          <TextField
-            accessibilityLabel="Répète le mot de passe"
-            placeholder="Le même mot de passe"
-            secureTextEntry={!visible}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="new-password"
-            textContentType="newPassword"
-            maxLength={MAX_PASSWORD}
-            value={again}
-            onChangeText={setAgain}
-            onSubmitEditing={submit}
-          />
-          <Text style={styles.warning}>Garde-le bien : pour l’instant, on ne peut pas le récupérer par SMS.</Text>
-        </>
-      )}
+      {hint && <Text style={styles.hint}>{hint}</Text>}
     </View>
+  );
+}
+
+/** Code à 4 chiffres (masqué), ou code de récupération à 6 chiffres (visible). */
+export function DigitsField({ label, value, onChange, length = 4, onSubmit }: { label: string; value: string; onChange: (v: string) => void; length?: 4 | 6; onSubmit?: () => void }) {
+  return (
+    <View>
+      <Text style={styles.label}>{label}</Text>
+      <TextField
+        accessibilityLabel={label}
+        placeholder={length === 4 ? '• • • •' : '6 chiffres'}
+        keyboardType="number-pad"
+        secureTextEntry={length === 4}
+        autoComplete={length === 4 ? 'off' : 'one-time-code'}
+        textContentType={length === 4 ? 'none' : 'oneTimeCode'}
+        maxLength={length}
+        value={value}
+        onChangeText={(t) => onChange(t.replace(/\D/g, '').slice(0, length))}
+        onSubmitEditing={onSubmit}
+        style={length === 4 ? styles.pin : undefined}
+      />
+    </View>
+  );
+}
+
+/** Lien discret (texte orange foncé, zone de toucher de 44 px). */
+export function TextLink({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={styles.link}>
+      <Text style={styles.linkText}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   label: { fontFamily: fonts.textBold, fontSize: 14, color: colors.brun, marginBottom: 8 },
+  hint: { fontFamily: fonts.text, fontSize: 13, lineHeight: 19, color: colors.taupe, marginTop: 6 },
   row: { flexDirection: 'row', gap: 10 },
   prefix: { height: 56, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 18, borderWidth: 2, borderColor: colors.sable, backgroundColor: colors.blanc },
   prefixText: { fontFamily: fonts.textBold, fontSize: 17, color: colors.brun },
-  passwordHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  show: { minHeight: 44, minWidth: 72, alignItems: 'flex-end', justifyContent: 'center' },
-  linkSmall: { fontFamily: fonts.textBold, fontSize: 14, color: colors.orangeFonce },
-  warning: { fontFamily: fonts.textSemi, fontSize: 14, lineHeight: 20, color: colors.brunDoux, marginTop: 8 },
+  pin: { fontSize: 24, letterSpacing: 12, textAlign: 'center' },
+  link: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
+  linkText: { fontFamily: fonts.textBold, fontSize: 15, color: colors.orangeFonce, textAlign: 'center' },
 });

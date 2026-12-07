@@ -1,0 +1,11 @@
+// Page de téléchargement (cible du QR code des flyers). Publiée par `npm run deploy:telecharger`.
+{
+  "name": "porchub",
+  "compatibility_date": "2026-12-05",
+  "assets": {
+    "directory": "./dist-telecharger",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

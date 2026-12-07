@@ -19,7 +19,7 @@ import { NameForm } from '@/ui/NameForm';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead } from '@/ui/SheetHead';
 import { SpotItem } from '@/ui/SpotItem';
-import { Tabbar } from '@/ui/Tabbar';
+import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { colors, fonts } from '@/ui/theme';
 
 export default function Favoris() {
@@ -34,6 +34,7 @@ function Listes() {
   const { me, apply } = useMe();
   const origin = useOrigin();
   const { spots: allSpots } = useSpots();
+  const space = useTabbarSpace();
   const spotsOf = (l: FavList) => spotsAmong(allSpots, l);
   const now = useNow();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -54,7 +55,7 @@ function Listes() {
       </View>
 
       {empty ? (
-        <ScrollView contentContainerStyle={styles.empty}>
+        <ScrollView contentContainerStyle={[styles.empty, { paddingBottom: space }]}>
           <Mascot mood="clin" size={200} live />
           <Text style={styles.emptyTitle}>Rien ici pour l’instant.</Text>
           <Text style={styles.emptyText}>Touche le cœur sur un spot pour le retrouver dans tes listes.</Text>
@@ -95,7 +96,7 @@ function Listes() {
               <Text style={styles.editText}>{editing ? 'Terminé' : 'Modifier'}</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={styles.spots}>
+          <ScrollView contentContainerStyle={[styles.spots, { paddingBottom: space }]}>
             {spots.map((s, i) => (
               <View key={s.id} style={{ gap: 6 }}>
                 <SpotItem video index={i} spot={s} open={openStatus(s, now).open} distance={distanceMeters(origin, s)} onPress={() => setSelected(s)} />

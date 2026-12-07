@@ -73,7 +73,7 @@ describe('écrans', () => {
   test('sans compte : connexion', async () => {
     online();
     await start('/vendeur/video/galerie', null);
-    expect(screen.getByLabelText('Ton numéro de téléphone')).toBeTruthy();
+    expect(screen.getByLabelText('Ton numéro WhatsApp')).toBeTruthy();
   });
 
   test('09 et 11 · importer : compression demandée, vidéo trop longue bloquée', async () => {
@@ -189,7 +189,7 @@ describe('écrans', () => {
       online({ spots: async () => [real], media: async () => [{ id: 'a', caption: 'Porc du jour', duration: 18, url: 'https://exemple.test/a.mp4' }, { id: 'b', caption: '', duration: 9, url: 'https://exemple.test/b.mp4' }] });
       jest.useFakeTimers();
       await AsyncStorage.clear();
-      await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify({ lite }));
+      await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify({ session: '0700000001', lite }));
       await renderRouter('src/app', { initialUrl: '/spot/v-1' });
       await wait();
       await wait();

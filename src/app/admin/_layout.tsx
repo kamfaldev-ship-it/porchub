@@ -1,9 +1,9 @@
 import { Href, router, Slot } from 'expo-router';
 import Head from 'expo-router/head';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { auth } from '@/auth';
-import { CredentialFields, useCredentials } from '@/auth/credentials';
+import { checkCode, DigitsField, PhoneField, TextLink, useAction } from '@/auth/credentials';
 import { AdminProvider, useAdmin } from '@/admin/session';
 import { Shell } from '@/admin/Shell';
 import { A, Button, Empty, T } from '@/admin/ui';
@@ -84,12 +84,18 @@ function Gate() {
   );
 }
 
-/** 01 · Connexion admin (numéro + mot de passe, comme dans l'application). */
+/** 01 · Connexion admin : numéro + code à 4 chiffres, comme les vendeurs. */
 function Login() {
   const { refresh } = useAdmin();
-  const { busy, error, send, fields } = useCredentials('connexion', () => {
-    void refresh();
-  });
+  const [phone, setPhone] = useState('');
+  const [code, setCode] = useState('');
+  const { busy, error, run, clear } = useAction();
+  const send = () =>
+    run(
+      (/^0\d{9}$/.test(phone) ? null : 'Entre un numéro à 10 chiffres qui commence par 0.') ?? checkCode(code),
+      () => auth().vendeurConnexion(phone, code),
+      () => { void refresh(); },
+    );
   return (
     <View style={styles.login}>
       <View style={styles.left}>
@@ -104,15 +110,17 @@ function Login() {
           <Text accessibilityRole="header" style={[T.h1, { fontSize: 38, lineHeight: 42 }]}>
             Content de te revoir.
           </Text>
-          <Text style={[T.body, { color: colors.brunDoux, lineHeight: 24 }]}>Connecte-toi pour piloter PorcHub, avec le numéro et le mot de passe de ton compte.</Text>
-          <CredentialFields {...fields} />
+          <Text style={[T.body, { color: colors.brunDoux, lineHeight: 24 }]}>Connecte-toi pour piloter PorcHub avec le numéro de ton compte et ton code à 4 chiffres.</Text>
+          <PhoneField label="Ton numéro" value={phone} onChange={(v) => { setPhone(v); clear(); }} />
+          <DigitsField label="Ton code à 4 chiffres" value={code} onChange={(v) => { setCode(v); clear(); }} onSubmit={() => void send()} />
           {error && (
             <Text accessibilityRole="alert" style={[T.body, { color: colors.rougeFonce }]}>
               {error}
             </Text>
           )}
           {!auth().online && <Text style={T.small}>Mode test : Supabase n’est pas relié.</Text>}
-          <Button label="Se connecter" kind="primary" icon="chev-r" block busy={busy} onPress={() => void send()} />
+          <Button label="Me connecter" kind="primary" icon="chev-r" block busy={busy} onPress={() => void send()} />
+          <TextLink label="Première connexion ou code oublié ? Code de récupération" onPress={() => router.push({ pathname: '/recuperation', params: { numero: phone, equipe: '1' } })} />
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
             <Icon name="lock" size={18} color={colors.taupe} />
             <Text style={[T.small, { flex: 1, lineHeight: 19 }]}>Accès réservé à l’équipe PorcHub. Chaque action est journalisée.</Text>

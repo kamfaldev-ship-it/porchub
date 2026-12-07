@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ago, countedShares, filterReviews, MEDIA_COUNT, ratingShares, Review, REVIEW_FILTERS, ReviewFilter } from '@/data/details';
 import { track } from '@/data/events';
@@ -24,7 +24,8 @@ import { ReviewOptions } from '@/ui/ReviewOptions';
 import { Sheet } from '@/ui/Sheet';
 import { SpotNotFound } from '@/ui/SpotNotFound';
 import { Stars } from '@/ui/Stars';
-import { Pop } from '@/ui/motion';
+import { shareMessage } from '@/data/share';
+import { haptic, Pop } from '@/ui/motion';
 import { colors, fonts } from '@/ui/theme';
 import { useMedia } from '@/video/useMedia';
 import { VideoBox } from '@/video/VideoBox';
@@ -87,6 +88,7 @@ function Fiche({ spot }: { spot: Spot }) {
             <Text style={styles.heroText}>{!real ? mediaName(media) : videos === null ? 'Chargement des vidéos…' : 'Pas encore de photo ni de vidéo'}</Text>
           )}
           <Round icon="chev-l" label="Retour" onPress={() => back()} style={{ left: 16, top: insets.top + 12 }} />
+          <Round icon="upload" label="Partager ce spot" onPress={() => { haptic.tap(); void Share.share({ message: shareMessage(spot) }).catch(() => {}); }} style={{ right: 70, top: insets.top + 12 }} />
           <Round icon="heart" label={favorite ? 'Modifier les favoris' : 'Ajouter aux favoris'} active={favorite} onPress={() => setSaving(true)} style={{ right: 16, top: insets.top + 12 }} />
           {!real && (
             <View style={styles.counter}>

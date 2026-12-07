@@ -13,6 +13,7 @@ import { Btn } from './Btn';
 import { Icon, IconName } from './Icon';
 import { Mascot, Mood } from './Mascot';
 import { BackButton } from './Onboarding';
+import { GlassItem, GlassTabs, useTabbarSpace } from './Tabbar';
 import { colors, fonts } from './theme';
 
 const TABS = [
@@ -39,6 +40,7 @@ type Props = {
 
 export function VendorPage({ title, subtitle, onBack, right, footer, tab, children }: Props) {
   const insets = useSafeAreaInsets();
+  const space = useTabbarSpace();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <KeyboardAvoidingView behavior="padding" style={styles.frame}>
@@ -50,7 +52,7 @@ export function VendorPage({ title, subtitle, onBack, right, footer, tab, childr
           </View>
           {right}
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, !footer && !tab && { paddingBottom: insets.bottom + 24 }]}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, !footer && !tab && { paddingBottom: insets.bottom + 24 }, !!tab && { paddingBottom: space }]}>
           {children}
         </ScrollView>
         {footer && <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>{footer}</View>}
@@ -61,30 +63,20 @@ export function VendorPage({ title, subtitle, onBack, right, footer, tab, childr
 }
 
 function VendorTabbar({ active }: { active: VendorTab }) {
-  const insets = useSafeAreaInsets();
+  const items: GlassItem[] = TABS.map((t) => ({ key: t.label, label: t.label, icon: t.icon }));
   return (
-    <View style={[styles.tabs, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-      {TABS.map((t) => {
-        const on = t.label === active;
-        const color = on ? colors.orangeFonce : colors.taupe;
-        return (
-          <Pressable key={t.label} accessibilityRole="tab" accessibilityLabel={`Onglet ${t.label}`} accessibilityState={{ selected: on }} aria-selected={on} onPress={() => { if (!on) router.replace(t.path); }} style={styles.tab}>
-            <Icon name={t.icon} size={24} color={color} />
-            <Text style={{ fontFamily: fonts.textBold, fontSize: 12, color }}>{t.label}</Text>
-            <View style={{ width: 5, height: 5, borderRadius: 99, backgroundColor: on ? colors.orange : 'transparent' }} />
-          </Pressable>
-        );
-      })}
-    </View>
+    <GlassTabs group="vendeur" items={items} active={active} onPress={(key) => {
+      const t = TABS.find((x) => x.label === key);
+      if (t && key !== active) router.replace(t.path);
+    }} />
   );
 }
 
-/** Les écrans de gestion demandent un compte et un spot en ligne. */
 export function SpaceGate({ children }: { children: (space: VendorSpace) => ReactNode }) {
   const { me, ready } = useMe();
   const { space, loading, reload } = useSpaceState();
-  // Relu à chaque retour sur un écran : les nouveaux avis et les décisions de modération apparaissent.
-  useFocusEffect(useCallback(() => { void reload(); }, [reload]));
+  // Chiffres frais à chaque retour sur l'écran (avis reçus, vues du jour…).
+  useFocusEffect(useCallback(() => { if (me.session) void reload(); }, [me.session, reload]));
   if (!ready) return <View style={styles.root} />;
   if (!me.session) return <Redirect href={{ pathname: '/vendeur/compte', params: { mode: 'connexion' } }} />;
   if (space?.spot.published) return <>{children(space)}</>;
@@ -163,6 +155,7 @@ export const pageText = StyleSheet.create({
   error: { fontFamily: fonts.textBold, fontSize: 14, lineHeight: 20, color: colors.rougeFonce, textAlign: 'center' },
 });
 
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.creme },
   frame: { flex: 1, width: '100%', maxWidth: 430, alignSelf: 'center' },
@@ -172,8 +165,6 @@ const styles = StyleSheet.create({
   subtitle: { fontFamily: fonts.textSemi, fontSize: 13, color: colors.taupe },
   body: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 14 },
   footer: { paddingTop: 12, paddingHorizontal: 20, gap: 8, borderTopWidth: 1, borderTopColor: '#EFE5D3', backgroundColor: colors.creme, boxShadow: '0px -6px 20px rgba(58,26,20,0.1)' },
-  tabs: { flexDirection: 'row', justifyContent: 'space-around', backgroundColor: colors.blanc, paddingTop: 8, paddingHorizontal: 8, borderTopLeftRadius: 24, borderTopRightRadius: 24, boxShadow: '0px -6px 20px rgba(58,26,20,0.08)' },
-  tab: { minWidth: 68, minHeight: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
   waiting: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   waitingText: { fontFamily: fonts.textSemi, fontSize: 15, lineHeight: 22, color: colors.brunDoux, textAlign: 'center' },
   card: { backgroundColor: colors.blanc, borderRadius: 24, paddingHorizontal: 16, paddingVertical: 4, boxShadow: cardShadow },

@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { Linking } from 'react-native';
+import { Linking, Share } from 'react-native';
 
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), getCurrentPositionAsync: jest.fn(), Accuracy: { Balanced: 3 } }));
 
@@ -141,6 +141,17 @@ test('06 → 07 : « Voir la fiche complète » ouvre le bon spot, et on en revi
   await press('Retour');
   expect(screen).toHavePathname('/accueil');
   expect(screen.queryByText('Voir la fiche complète')).toBeNull();
+});
+
+test('07 : « Partager ce spot » ouvre le menu de partage avec le nom et le lien', async () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  await start();
+  await press('La Case du Four, ouvert');
+  await press('Voir la fiche complète');
+  await press('Partager ce spot');
+  expect(share).toHaveBeenCalledWith({ message: expect.stringContaining('La Case du Four') });
+  expect(share.mock.calls[0][0].message).toContain('https://porchub.kamfal.workers.dev');
+  share.mockRestore();
 });
 
 test('« Autour de moi » : centre la carte sur la position', async () => {

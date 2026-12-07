@@ -19,7 +19,7 @@ import { FilterButton } from '@/ui/FilterButton';
 import { SpotItem } from '@/ui/SpotItem';
 import { Icon, IconName } from '@/ui/Icon';
 import { Loading } from '@/ui/Loading';
-import { Tabbar } from '@/ui/Tabbar';
+import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { Toast, useToast } from '@/ui/Toast';
 import { colors, fonts } from '@/ui/theme';
 
@@ -41,6 +41,7 @@ const QUICK: { label: string; on: (c: Criteria) => boolean; toggle: (c: Criteria
 /** 05 · Carte d'Abidjan */
 function CarteAccueil({ center }: { center: LatLng }) {
   const insets = useSafeAreaInsets();
+  const space = useTabbarSpace();
   const now = useNow();
   const { spots: allSpots } = useSpots();
   const toast = useToast();
@@ -130,6 +131,7 @@ function CarteAccueil({ center }: { center: LatLng }) {
             </View>
           )}
         </View>
+        <View style={{ height: space }} />
         <Tabbar active="Carte" onPress={(tab) => openTab(tab, 'Carte')} />
       </View>
 

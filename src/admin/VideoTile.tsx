@@ -1,7 +1,7 @@
 /** Vignette de vidéo : ouvre la lecture (adresse temporaire, réservée à l'équipe). */
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { VideoBox } from '@/video/VideoBox';
+import { VideoBox, VideoStill } from '@/video/VideoBox';
 import { Icon } from '@/ui/Icon';
 import { colors, fonts } from '@/ui/theme';
 import { useAdmin } from './session';
@@ -22,13 +22,16 @@ export function useVideoUrl() {
 
 export function VideoTile({ path, label, width = 90, height = 120 }: { path: string; label: string; width?: number; height?: number }) {
   const video = useVideoUrl();
+  // L'adresse est demandée dès l'affichage : la vignette montre la vraie première image.
+  const still = useSignedUrl(path);
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityLabel={`Regarder ${label}`} onPress={() => video.open(path)} style={[styles.tile, { width, height }]}>
+        {still ? <VideoStill uri={still} style={StyleSheet.absoluteFill} /> : null}
         <View style={styles.play}>
           <Icon name="play" size={16} color={colors.creme} filled />
         </View>
-        {video.error && <Text style={styles.error}>Vidéo introuvable</Text>}
+        {(video.error || still === null) && <Text style={styles.error}>Vidéo introuvable</Text>}
       </Pressable>
       <VideoModal url={video.url} label={label} onClose={video.close} />
     </>

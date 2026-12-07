@@ -20,11 +20,11 @@ export const CONDITIONS: LegalSection[] = [
   },
   {
     heading: 'Accepter ces conditions',
-    body: 'En utilisant PorcHub, tu acceptes ces conditions. Tu peux consulter les spots sans compte. Pour écrire un avis ou inscrire un établissement, il faut un compte (numéro de téléphone et mot de passe). Si tu as moins de 18 ans, utilise PorcHub avec l’accord d’un parent.',
+    body: 'En utilisant PorcHub, tu acceptes ces conditions. Il faut un compte pour utiliser l’application : ton prénom et ton numéro WhatsApp suffisent, sans mot de passe, et tu restes connecté sur ton téléphone. Pour gérer un établissement, tu choisis en plus un code à 4 chiffres. Si tu as moins de 18 ans, utilise PorcHub avec l’accord d’un parent.',
   },
   {
     heading: 'Ton compte',
-    body: 'Tu es responsable de ton mot de passe et de ce qui est publié depuis ton compte. Un compte par personne ; un établissement par compte vendeur. Tu peux supprimer ton compte à tout moment depuis le profil (« Supprimer mon compte ») ou en nous écrivant.',
+    body: 'Inscris-toi uniquement avec ton propre numéro. Tu es responsable de ce qui est publié depuis ton compte. Ne donne jamais ton code vendeur ni un code de récupération à quelqu’un : l’équipe PorcHub ne te demandera jamais ton code vendeur. Un compte par personne ; un établissement par compte vendeur. Tu peux supprimer ton compte à tout moment depuis le profil (« Supprimer mon compte ») ou en nous écrivant.',
   },
   {
     heading: 'Ce que tu publies',
@@ -67,7 +67,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Ton compte',
-    body: 'Pour créer un compte, nous gardons ton numéro de téléphone, ton mot de passe (chiffré : personne ne peut le lire, même pas nous), le prénom que tu choisis, la date de création et la date de ta dernière connexion. Ton numéro n’est jamais montré aux autres utilisateurs.',
+    body: 'Pour créer un compte, nous gardons ton numéro WhatsApp, le prénom que tu choisis, la date de création et la date de ta dernière connexion. Ton téléphone garde une clé secrète qui le relie à ton compte. Le code à 4 chiffres des vendeurs et les codes de récupération sont gardés sous une forme brouillée que personne, même nous, ne peut relire. Ton numéro n’est jamais montré aux autres utilisateurs.',
   },
   {
     heading: 'Ce que tu publies',
@@ -95,7 +95,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Où sont tes données',
-    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes, vidéos) et Cloudflare (site et fichiers), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
+    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes, vidéos), Cloudflare (site et fichiers), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
   },
   {
     heading: 'Combien de temps',
@@ -107,7 +107,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Supprimer ton compte',
-    body: `Dans l’application : Profil, puis « Supprimer mon compte ». Sans l’application : écris à ${LEGAL.email} avec ton numéro de téléphone, en objet « Suppression de compte » ; c’est fait sous 7 jours.`,
+    body: `Dans l’application : Profil, puis « Supprimer mon compte ». Sans l’application : écris à ${LEGAL.email} avec le numéro de ton compte, en objet « Suppression de compte » ; c’est fait sous 7 jours.`,
   },
   {
     heading: 'Changements',

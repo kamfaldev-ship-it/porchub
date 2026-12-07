@@ -4,7 +4,6 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 import { router } from 'expo-router';
 import { Linking } from 'react-native';
 import { auth } from '@/auth';
-import { CodeScreen } from '@/auth/CodeScreen';
 import { ErrorScreen } from '@/states/ErrorScreen';
 
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), getCurrentPositionAsync: jest.fn(), Accuracy: { Balanced: 3 } }));
@@ -17,105 +16,113 @@ const wait = async (ms: number) => { await act(async () => { jest.advanceTimersB
 const sees = (t: string | RegExp) => screen.queryAllByText(t).length > 0;
 const saved = async () => JSON.parse((await AsyncStorage.getItem('porchub.moi.v1')) ?? '{}');
 
+const connected = { session: PHONE, names: { [PHONE]: 'Aya Test' } };
+const guest = { session: null, names: {} };
 const review = { spotId: 'tantie-awa', owner: PHONE, stars: 4, criteria: {}, text: 'Mon test', updatedAt: Date.parse('2026-11-26T10:00:00Z') };
 const start = async (url: string, me?: object) => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-11-26T19:00:00Z'));
   await AsyncStorage.clear();
-  if (me) await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify(me));
+  // Compte obligatoire : connecté par défaut ; `{ session: null }` pour partir sans compte.
+  if (me) await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify({ ...connected, ...me }));
   await renderRouter('src/app', { initialUrl: url });
   await wait(0);
 };
-const connected = { session: PHONE, names: { [PHONE]: 'Aya Test' } };
 
 beforeEach(() => mockNetwork.set(true));
 
-const PASSWORD = 'motdepasse1';
-const signInFlow = async () => {
-  await type('Ton numéro de téléphone', PHONE);
-  await type('Mot de passe', PASSWORD);
-  await press('Se connecter');
+const signInFlow = async (phone = PHONE) => {
+  await type('Ton prénom', 'Aya');
+  await type('Ton numéro WhatsApp', phone);
+  await type('Confirme ton numéro WhatsApp', phone);
+  await press('C’est parti');
   await wait(0);
-};
-const fillSignUp = async (password = PASSWORD, again = password) => {
-  await type('Ton numéro de téléphone', PHONE);
-  await type('Mot de passe', password);
-  await type('Répète le mot de passe', again);
 };
 afterEach(() => jest.restoreAllMocks());
 
-test('16 → 18 : connexion depuis le profil, champs vérifiés, mode test annoncé', async () => {
-  await start('/profil');
-  await press('Se connecter');
-  expect(sees('Mode test : le compte reste sur ce téléphone, le mot de passe n’est pas vérifié.')).toBe(true);
-  await type('Ton numéro de téléphone', '12345');
-  await press('Se connecter');
-  expect(sees('Entre un numéro à 10 chiffres qui commence par 0.')).toBe(true);
-  await type('Ton numéro de téléphone', PHONE);
-  await press('Se connecter');
-  expect(sees('Entre ton mot de passe.')).toBe(true);
-  await signInFlow();
-  expect(screen).toHavePathname('/profil');
-  expect(sees('+225 07 00 00 00 01')).toBe(true);
-  expect((await saved()).session).toBe(PHONE);
-  expect(JSON.stringify(await saved())).not.toContain(PASSWORD);
-});
-
-test('16 : inscription : longueur, répétition, avertissement et mot de passe masqué', async () => {
-  const signUp = jest.spyOn(auth(), 'signUp');
-  await start('/connexion');
-  await press('Créer un compte');
-  expect(screen.getByRole('header', { name: 'Crée ton compte.' })).toBeTruthy();
-  expect(sees(/on ne peut pas le récupérer par SMS/)).toBe(true);
-  await fillSignUp('court');
-  await press('Créer mon compte');
-  expect(sees('Choisis un mot de passe d’au moins 8 caractères.')).toBe(true);
-  await fillSignUp(PASSWORD, 'autrechose1');
-  await press('Créer mon compte');
-  expect(sees('Les deux mots de passe sont différents.')).toBe(true);
-  expect(signUp).not.toHaveBeenCalled();
-  expect(screen.getByLabelText('Mot de passe').props.secureTextEntry).toBe(true);
-  await press('Afficher le mot de passe');
-  expect(screen.getByLabelText('Mot de passe').props.secureTextEntry).toBe(false);
-  await fillSignUp();
-  await press('Créer mon compte');
-  await wait(0);
-  expect(signUp).toHaveBeenCalledWith(PHONE, PASSWORD);
-  expect(screen).toHavePathname('/profil');
-});
-
-test('16 : changer de mode efface le mot de passe saisi', async () => {
-  await start('/connexion');
-  await type('Mot de passe', PASSWORD);
-  await press('Créer un compte');
-  expect(screen.getByLabelText('Mot de passe').props.value).toBe('');
-  await press('J’ai déjà un compte');
-  expect(screen.getByRole('button', { name: 'Se connecter' })).toBeTruthy();
-});
-
-test('16 : un refus du serveur s’affiche, sans connecter, et on peut réessayer', async () => {
-  jest.spyOn(auth(), 'signIn').mockResolvedValueOnce({ ok: false, message: 'Numéro ou mot de passe incorrect.' });
-  await start('/connexion');
-  await signInFlow();
+test('16 : sans compte, l’app ouvre la connexion ; prénom et numéro saisi deux fois, sans mot de passe', async () => {
+  const client = jest.spyOn(auth(), 'client');
+  await start('/accueil', guest);
   expect(screen).toHavePathname('/connexion');
-  expect(sees('Numéro ou mot de passe incorrect.')).toBe(true);
-  expect((await saved()).session ?? null).toBeNull();
-  await signInFlow();
-  expect(screen).toHavePathname('/profil');
+  expect(screen.getByRole('header', { name: 'Bienvenue sur PorcHub.' })).toBeTruthy();
+  expect(sees('Mode test : rien ne part au serveur.')).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Plus tard' })).toBeNull();
+  await press('C’est parti');
+  expect(sees('Écris ton prénom.')).toBe(true);
+  await type('Ton prénom', '  Aya  ');
+  await type('Ton numéro WhatsApp', '07 00 00 00 01');
+  await type('Confirme ton numéro WhatsApp', '0700000010');
+  await press('C’est parti');
+  expect(sees('Les deux numéros ne sont pas pareils. Vérifie-les.')).toBe(true);
+  expect(client).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Ton numéro WhatsApp').props.keyboardType).toBe('number-pad');
+  await type('Confirme ton numéro WhatsApp', PHONE);
+  await press('C’est parti');
+  await wait(0);
+  expect(client).toHaveBeenCalledWith(PHONE, 'Aya');
+  expect(screen).toHavePathname('/onboarding/valeur');
+  expect(await saved()).toMatchObject({ session: PHONE, names: { [PHONE]: 'Aya' } });
 });
 
-test('16 : pendant l’attente, le bouton est bloqué ; quitter l’écran ne fait pas sauter ailleurs', async () => {
-  let finish: (r: { ok: true }) => void = () => {};
-  const signIn = jest.spyOn(auth(), 'signIn').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-  await start('/accueil');
-  await act(async () => { router.push('/connexion'); });
+test('16 : le numéro d’un compte vendeur renvoie vers la connexion avec le code', async () => {
+  jest.spyOn(auth(), 'client').mockResolvedValueOnce({ ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' });
+  await start('/connexion', guest);
+  await signInFlow();
+  expect(sees(/compte vendeur/)).toBe(true);
+  expect(screen).toHavePathname('/connexion');
+  await press('Me connecter avec mon code');
+  expect(screen).toHavePathname('/vendeur/compte');
+  expect(screen.getByLabelText('Ton numéro WhatsApp').props.value).toBe('07 00 00 00 01');
+  expect(screen.getByLabelText('Ton code à 4 chiffres')).toBeTruthy();
+});
+
+test('16 → récupération : un numéro déjà utilisé sur un autre téléphone', async () => {
+  jest.spyOn(auth(), 'client').mockResolvedValueOnce({ ok: false, message: 'Ce numéro a déjà un compte, sur un autre téléphone.', raison: 'autre-telephone' });
+  const recuperer = jest.spyOn(auth(), 'recuperer');
+  await start('/connexion', guest);
+  await signInFlow();
+  await press('J’ai un code de récupération');
+  expect(screen).toHavePathname('/recuperation');
+  await press('Récupérer mon compte');
+  expect(sees('Le code de récupération a 6 chiffres.')).toBe(true);
+  await type('Code de récupération', '48 29 13');
+  await press('Récupérer mon compte');
+  await wait(0);
+  expect(recuperer).toHaveBeenCalledWith(PHONE, '482913', undefined);
+  expect((await saved()).session).toBe(PHONE);
+});
+
+test('récupération d’un compte vendeur : le serveur demande le nouveau code à 4 chiffres', async () => {
+  const recuperer = jest.spyOn(auth(), 'recuperer').mockResolvedValueOnce({ ok: false, message: 'C’est un compte vendeur : choisis aussi ton nouveau code à 4 chiffres.', raison: 'code-requis' }).mockResolvedValueOnce({ ok: true });
+  await start(`/recuperation?numero=${PHONE}`, guest);
+  await type('Code de récupération', '482913');
+  await press('Récupérer mon compte');
+  await wait(0);
+  await type('Nouveau code vendeur à 4 chiffres', '4827');
+  await type('Confirme ton nouveau code', '4828');
+  await press('Récupérer mon compte');
+  expect(sees('Les deux codes ne sont pas pareils.')).toBe(true);
+  await type('Confirme ton nouveau code', '4827');
+  await press('Récupérer mon compte');
+  await wait(0);
+  expect(recuperer).toHaveBeenLastCalledWith(PHONE, '482913', '4827');
+  expect(screen).toHavePathname('/vendeur/mon-spot');
+});
+
+test('16 : pendant l’attente, le bouton est bloqué', async () => {
+  const client = jest.spyOn(auth(), 'client').mockImplementation(() => new Promise(() => {}));
+  await start('/connexion', guest);
   await signInFlow();
   expect(screen.getByRole('button', { name: 'Un instant…' })).toBeDisabled();
-  expect(signIn).toHaveBeenCalledTimes(1);
-  await press('Plus tard');
-  expect(screen).toHavePathname('/accueil');
-  await act(async () => finish({ ok: true }));
-  expect(screen).toHavePathname('/accueil');
+  await press('Un instant…');
+  expect(client).toHaveBeenCalledTimes(1);
+});
+
+test('16 : « Espace vendeur » mène à la création du compte vendeur', async () => {
+  await start('/connexion', guest);
+  await press('Tu tiens un spot ? Espace vendeur');
+  expect(screen).toHavePathname('/vendeur/compte');
+  expect(screen.getByLabelText('Choisis ton code à 4 chiffres')).toBeTruthy();
 });
 
 test('18 : si le serveur refuse la suppression, rien n’est effacé', async () => {
@@ -140,28 +147,9 @@ test('18 : si le prénom ne peut pas être enregistré, il ne change pas', async
   expect((await saved()).names[PHONE]).toBe('Aya Test');
 });
 
-test('17 (mis de côté) : le code attend 6 chiffres et le compte à rebours fonctionne', async () => {
-  jest.useFakeTimers();
-  const onValidate = jest.fn();
-  const onResend = jest.fn();
-  await render(<CodeScreen phone={PHONE} onBack={() => {}} onValidate={onValidate} onResend={onResend} />);
-  expect(sees('Renvoyer le code dans 1:00')).toBe(true);
-  await type('Code à 6 chiffres', '12ab34');
-  expect(screen.getByRole('button', { name: 'Valider' })).toBeDisabled();
-  await type('Code à 6 chiffres', '123456');
-  await press('Valider');
-  expect(onValidate).toHaveBeenCalledWith('123456');
-  for (let i = 0; i < 60; i++) await wait(1000);
-  await press('Renvoyer le code');
-  expect(onResend).toHaveBeenCalled();
-  expect(sees('Renvoyer le code dans 1:00')).toBe(true);
-});
-
-test('13 → 14 : écrire un avis demande la connexion, puis le publie', async () => {
+test('13 → 14 : écrire un avis, puis le publier', async () => {
   await start('/spot/tantie-awa');
   await press('Écrire un avis');
-  expect(screen).toHavePathname('/connexion');
-  await signInFlow();
   expect(screen).toHavePathname('/spot/tantie-awa/avis');
   await press('Publier mon avis');
   expect(sees('Choisis d’abord ta note globale.')).toBe(true);
@@ -174,7 +162,7 @@ test('13 → 14 : écrire un avis demande la connexion, puis le publie', async (
   expect(sees('Les photos et vidéos arriveront avec le stockage en ligne.')).toBe(true);
   await press('Publier mon avis');
   expect(screen).toHavePathname('/spot/tantie-awa/merci');
-  expect(sees("Merci, c'est publié !")).toBe(true);
+  expect(sees("Merci Aya, c'est publié !")).toBe(true);
   await press('Retour au spot');
   expect(screen).toHavePathname('/spot/tantie-awa');
   expect(sees('Très bon porc')).toBe(true);
@@ -186,7 +174,7 @@ test('13 → 14 : écrire un avis demande la connexion, puis le publie', async (
 });
 
 test('13 : l’adresse directe de l’avis exige aussi un compte', async () => {
-  await start('/spot/tantie-awa/avis');
+  await start('/spot/tantie-awa/avis', guest);
   expect(screen).toHavePathname('/connexion');
   await signInFlow();
   expect(screen).toHavePathname('/spot/tantie-awa/avis');
@@ -260,9 +248,16 @@ test('07 : le cœur de la fiche enregistre le spot', async () => {
   expect((await saved()).lists[1].spotIds).toEqual(['tantie-awa']);
 });
 
-test('18 : sans compte, ni avis ni déconnexion, mais la commune et l’aide', async () => {
+test('18 : sans compte, seules la connexion et les conditions sont ouvertes', async () => {
+  await start('/profil', guest);
+  expect(screen).toHavePathname('/connexion');
+  await press('Lire les conditions');
+  expect(screen).toHavePathname('/conditions');
+  expect(sees('Tolérance zéro')).toBe(true);
+});
+
+test('18 : aide, conditions, confidentialité et commune', async () => {
   await start('/profil');
-  for (const name of ['Se déconnecter', 'Supprimer mon compte', 'Mes avis']) expect(screen.queryByRole('button', { name })).toBeNull();
   await press('Aide');
   expect(sees('Écris-nous à kamfal.dev@gmail.com. On te répond en français.')).toBe(true);
   await press('Retour');
@@ -284,7 +279,7 @@ test('18 : sans compte, ni avis ni déconnexion, mais la commune et l’aide', a
 });
 
 test('18 : prénom, mode léger et déconnexion', async () => {
-  await start('/profil', { session: PHONE });
+  await start('/profil', { session: PHONE, names: {} });
   await press('Modifier mon nom');
   await press('Enregistrer');
   expect(sees('Écris ton prénom.')).toBe(true);
@@ -295,10 +290,9 @@ test('18 : prénom, mode léger et déconnexion', async () => {
   await fireEvent(screen.getByLabelText('Mode léger'), 'valueChange', true);
   expect((await saved()).lite).toBe(true);
   await press('Se déconnecter');
+  await wait(0);
   expect(screen).toHavePathname('/connexion');
-  await press('Plus tard');
-  expect(screen).toHavePathname('/profil');
-  expect(screen.getByRole('button', { name: 'Se connecter' })).toBeTruthy();
+  expect((await saved()).session ?? null).toBeNull();
 });
 
 test('18 : suppression du compte, avec confirmation', async () => {
@@ -309,8 +303,8 @@ test('18 : suppression du compte, avec confirmation', async () => {
   expect((await saved()).session).toBe(PHONE);
   await press('Supprimer mon compte');
   await press('Supprimer définitivement');
-  expect(screen.getByRole('button', { name: 'Se connecter' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: '0 favoris' })).toBeTruthy();
+  await wait(0);
+  expect(screen).toHavePathname('/connexion');
   expect(await saved()).toMatchObject({ session: null, reviews: [], names: {} });
 });
 

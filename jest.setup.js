@@ -79,3 +79,18 @@ jest.mock('expo-notifications', () => ({
     return { remove: () => global.mockAlerts.listeners.delete(listener) };
   },
 }));
+
+// expo-crypto (secret du téléphone des clients) : octets prévisibles pendant les tests.
+jest.mock('expo-crypto', () => ({ getRandomBytes: (n) => Uint8Array.from({ length: n }, (_, i) => (i * 37 + 11) % 256) }));
+
+// Compte obligatoire depuis le 5 décembre 2026 : par défaut, chaque test commence connecté (client « Aya »).
+// Un test qui veut partir sans compte appelle `global.mockGuest()` après avoir vidé le stockage.
+global.MOCK_ACCOUNT = '0700000001';
+const mockStorage = require('@react-native-async-storage/async-storage');
+const mockClear = mockStorage.clear.bind(mockStorage);
+global.mockGuest = () => mockStorage.removeItem('porchub.moi.v1');
+mockStorage.clear = async (...args) => {
+  await mockClear(...args);
+  await mockStorage.setItem('porchub.moi.v1', JSON.stringify({ session: global.MOCK_ACCOUNT, names: { [global.MOCK_ACCOUNT]: 'Aya' } }));
+};
+mockStorage.setItem('porchub.moi.v1', JSON.stringify({ session: global.MOCK_ACCOUNT, names: { [global.MOCK_ACCOUNT]: 'Aya' } }));

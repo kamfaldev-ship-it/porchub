@@ -1,5 +1,6 @@
 /** Appels de la page d'administration. Chaque fonction du serveur revérifie le rôle de la personne connectée. */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { videoStore } from '@/lib/videoStore';
 
 export type Role = 'admin' | 'moderator' | 'reader';
 export const ROLE_NAMES: Record<Role, string> = { admin: 'Administrateur', moderator: 'Modérateur', reader: 'Lecture seule' };
@@ -115,7 +116,7 @@ export function adminApi(client: SupabaseClient) {
     const data = await rpc<T[] | null>(name, args);
     return Array.isArray(data) ? data : [];
   };
-  const bucket = () => client.storage.from('videos');
+  const store = videoStore(client);
 
   return {
     me: () => rpc<AdminMe | null>('admin_me'),
@@ -137,11 +138,10 @@ export function adminApi(client: SupabaseClient) {
     /** Retire la vidéo puis son fichier. */
     async deleteVideo(id: string) {
       const path = await rpc<string>('admin_delete_video', { p_id: id });
-      await bucket().remove([path]).catch(() => {});
+      await store.remove([path]).catch(() => {});
     },
     async videoUrl(path: string) {
-      const { data } = await bucket().createSignedUrl(path, 600);
-      return data?.signedUrl;
+      return (await store.sign([path])).get(path);
     },
 
     reviews: () => list<QueuedReview>('admin_reviews'),
@@ -159,10 +159,10 @@ export function adminApi(client: SupabaseClient) {
     unsuspendUser: (id: string) => rpc<void>('admin_unsuspend_user', { p_id: id }),
     /** Les fichiers vidéo ne partent pas avec le compte : on les retire d'abord. */
     async deleteUser(id: string) {
-      const { data } = await bucket().list(id);
-      if (data?.length) {
-        const removed = await bucket().remove(data.map((f) => `${id}/${f.name}`));
-        if (removed.error) throw toAdminError(removed.error);
+      const names = await store.list(id);
+      if (names?.length) {
+        const removed = await store.remove(names.map((name) => `${id}/${name}`));
+        if (removed) throw toAdminError(removed as any);
       }
       await rpc<void>('admin_delete_user', { p_id: id });
     },

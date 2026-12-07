@@ -16,9 +16,10 @@ import { Chip } from '@/ui/Chip';
 import { FilterButton } from '@/ui/FilterButton';
 import { Icon } from '@/ui/Icon';
 import { Loading } from '@/ui/Loading';
+import { usePull } from '@/ui/usePull';
 import { Mascot } from '@/ui/Mascot';
 import { SpotItem } from '@/ui/SpotItem';
-import { Tabbar } from '@/ui/Tabbar';
+import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { colors, fonts } from '@/ui/theme';
 
 export default function Liste() {
@@ -32,7 +33,9 @@ function VueListe() {
   const { commune } = usePreferences();
   const { criteria, setCriteria, position } = useSearch();
   const origin = useOrigin();
-  const { spots: allSpots } = useSpots();
+  const { spots: allSpots, refresh } = useSpots();
+  const pull = usePull(refresh);
+  const space = useTabbarSpace();
   const now = useNow();
   const [sort, setSort] = useState<Sort>('Distance');
   const [selected, setSelected] = useState<Spot | null>(null);
@@ -73,7 +76,9 @@ function VueListe() {
         data={spots}
         keyExtractor={(s) => s.id}
         style={{ flex: 1 }}
-        contentContainerStyle={styles.list}
+        refreshing={pull.refreshing}
+        onRefresh={pull.onRefresh}
+        contentContainerStyle={[styles.list, { paddingBottom: space }]}
         renderItem={({ item, index }) => <SpotItem video index={index} spot={item} open={openStatus(item, now).open} distance={distanceMeters(origin, item)} onPress={() => setSelected(item)} />}
         ListEmptyComponent={
           <View style={styles.empty}>

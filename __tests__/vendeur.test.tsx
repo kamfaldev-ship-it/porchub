@@ -2,6 +2,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { dataMessage, parseSpot } from '@/data/remote';
+import { auth } from '@/auth';
 import { server } from '@/data/server';
 import { dayHours, digits, EMPTY_DRAFT, firstInvalidStep, hoursLabel, inAbidjan, parseDraft, parseMySpot, SpotDraft, stepError, toPayload } from '@/data/vendor';
 import { SPOTS } from '@/data/spots';
@@ -95,29 +96,73 @@ describe('règles de saisie', () => {
 });
 
 describe('écrans', () => {
-  test('présentation : gratuite, sans tarif ni paiement ; sans compte on passe par le numéro', async () => {
+  test('présentation : gratuite, sans tarif ni paiement ; sans compte on crée son compte vendeur', async () => {
     await start('/vendeur', { session: null });
     expect(sees('Gratuit')).toBe(true);
     expect(sees(/5 000 F|Orange Money|Premier mois/)).toBe(false);
     await press('Inscrire mon spot');
     await wait();
-    expect(sees('On commence par ton numéro.')).toBe(true);
+    expect(sees('On commence par ton compte.')).toBe(true);
     expect(sees('Étape 1 sur 6')).toBe(true);
   });
 
-  test('création du compte puis passage à l’étape 2', async () => {
+  test('création : prénom, numéro ×2, code à 4 chiffres ×2 (refus des codes trop simples), puis étape 2', async () => {
+    const creer = jest.spyOn(auth(), 'vendeurCreer');
     await start('/vendeur/compte', { session: null });
-    await type('Ton numéro de téléphone', PHONE);
-    await type('Mot de passe', 'motdepasse1');
-    await type('Répète le mot de passe', 'motdepasse1');
+    await type('Ton prénom', 'Awa');
+    await type('Ton numéro WhatsApp', '0612');
+    await press('Créer mon compte');
+    expect(sees('Entre un numéro à 10 chiffres qui commence par 0.')).toBe(true);
+    await type('Ton numéro WhatsApp', PHONE);
+    await type('Confirme ton numéro WhatsApp', PHONE);
+    await type('Choisis ton code à 4 chiffres', '12');
+    await press('Créer mon compte');
+    expect(sees('Ton code doit avoir 4 chiffres.')).toBe(true);
+    await type('Choisis ton code à 4 chiffres', '1234');
+    await type('Confirme ton code', '1234');
+    await press('Créer mon compte');
+    await wait();
+    expect(sees(/trop facile/)).toBe(true);
+    expect(screen.getByLabelText('Choisis ton code à 4 chiffres').props.secureTextEntry).toBe(true);
+    await type('Choisis ton code à 4 chiffres', '4827');
+    await type('Confirme ton code', '4827');
     await press('Créer mon compte');
     await wait(100);
+    expect(creer).toHaveBeenLastCalledWith(PHONE, 'Awa', '4827');
     expect(sees('Parle-nous de ton spot.')).toBe(true);
   });
 
-  test('sans compte, un écran de saisie renvoie au numéro', async () => {
+  test('connexion : numéro + code ; un code faux est refusé', async () => {
+    jest.spyOn(auth(), 'vendeurConnexion').mockResolvedValueOnce({ ok: false, message: 'Code incorrect. Encore 4 essais.' }).mockResolvedValueOnce({ ok: true });
+    await start('/vendeur/compte?mode=connexion', { session: null });
+    await type('Ton numéro WhatsApp', PHONE);
+    await type('Ton code à 4 chiffres', '0001');
+    await press('Me connecter');
+    await wait();
+    expect(sees('Code incorrect. Encore 4 essais.')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Code oublié ? J’ai un code de récupération' })).toBeTruthy();
+    await type('Ton code à 4 chiffres', '4827');
+    await press('Me connecter');
+    await wait();
+    expect(screen).toHavePathname('/vendeur/mon-spot');
+  });
+
+  test('connecté en client, sans code : il choisit son code avant d’inscrire son spot', async () => {
+    const definir = jest.spyOn(auth(), 'definirCode').mockResolvedValueOnce({ ok: true });
+    jest.spyOn(auth(), 'aUnCode').mockResolvedValue(false);
+    await start('/vendeur/compte');
+    expect(sees('Protège ton espace vendeur.')).toBe(true);
+    await type('Choisis ton code à 4 chiffres', '4827');
+    await type('Confirme ton code', '4827');
+    await press('Valider mon code');
+    await wait(100);
+    expect(definir).toHaveBeenCalledWith('4827');
+    expect(sees('Parle-nous de ton spot.')).toBe(true);
+  });
+
+  test('sans compte, un écran de saisie renvoie au compte vendeur', async () => {
     await start('/vendeur/prix', { session: null });
-    expect(sees('On commence par ton numéro.')).toBe(true);
+    expect(sees('On commence par ton compte.')).toBe(true);
   });
 
   test('parcours complet, une erreur à la fois, puis envoi unique', async () => {
@@ -177,6 +222,15 @@ describe('écrans', () => {
     await press('Envoyer mon spot');
     await wait();
     expect(sees('Pas de réponse du serveur.')).toBe(true);
+    expect(await AsyncStorage.getItem('porchub.vendeur.v1')).toContain('Chez Test');
+  });
+
+  test('numéro pas encore prouvé (ancien compte) : le serveur refuse, l’app explique, la saisie est gardée', async () => {
+    online({ submitSpot: async () => ({ ok: false as const, message: dataMessage({ message: 'NUMERO_A_VERIFIER' }) }) });
+    await start('/vendeur/position', { draft: COMPLETE });
+    await press('Envoyer mon spot');
+    await wait();
+    expect(sees(/connecte-toi avec ton numéro WhatsApp/)).toBe(true);
     expect(await AsyncStorage.getItem('porchub.vendeur.v1')).toContain('Chez Test');
   });
 

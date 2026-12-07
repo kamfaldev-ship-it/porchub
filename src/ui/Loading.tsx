@@ -3,7 +3,7 @@ import { Animated, Easing, StyleSheet, Text, View, ViewStyle } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openTab } from '@/nav';
 import { Mascot } from './Mascot';
-import { Float, native, useReducedMotion } from './motion';
+import { native, useReducedMotion } from './motion';
 import { Tab, Tabbar } from './Tabbar';
 import { colors, fonts } from './theme';
 
@@ -29,9 +29,7 @@ export function Loading({ tab = 'Liste' }: { tab?: Tab }) {
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
       <View style={styles.header}>
         <View style={styles.title}>
-          <Float amplitude={4}>
-            <Mascot mood="content" size={64} />
-          </Float>
+          <Mascot mood="content" size={64} />
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={styles.heading}>Ça chauffe…</Text>
             <Text style={styles.sub}>On cherche les spots autour de toi.</Text>

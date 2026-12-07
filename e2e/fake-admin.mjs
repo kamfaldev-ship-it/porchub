@@ -2,7 +2,7 @@
 import { SPOTS } from '../src/data/spots.ts';
 
 const LEVEL = { reader: 1, moderator: 2, admin: 3 };
-const COMMUNES = ['Cocody', 'Yopougon', 'Marcory', 'Plateau', 'Treichville', 'Abobo', 'Koumassi', 'Port-Bouët', 'Attécoubé', 'Adjamé'];
+const COMMUNES = ['Cocody', 'Yopougon', 'Marcory', 'Plateau', 'Treichville', 'Abobo', 'Koumassi', 'Port-Bouët', 'Attécoubé', 'Adjamé', 'Anyama', 'Bingerville', 'Songon'];
 export const ADMIN_DEFAULTS = () => ({
   refusal_reasons: ['Vidéo trop sombre', 'Prix non visibles', 'Hors sujet', 'Contenu inapproprié', 'Doublon'],
   video_criteria: ['Cadre ok', 'Prix visibles'],
@@ -228,7 +228,7 @@ export function adminRoute({ name, body, me, users, db, send, now, uuid }) {
       if (name === 'admin_unsuspend_user') db.suspended.delete(body.p_id);
       if (name === 'admin_delete_user') {
         const u = person(body.p_id);
-        users.delete(u.phone);
+        for (const [k, v] of users) if (v === u) users.delete(k);
         db.reviews = db.reviews.filter((r) => r.user_id !== u.id);
         db.vendorSpots = db.vendorSpots.filter((s) => s.owner !== u.id);
         db.videos = db.videos.filter((v) => v.owner !== u.id);

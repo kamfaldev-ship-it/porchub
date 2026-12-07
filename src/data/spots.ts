@@ -90,4 +90,7 @@ export const COMMUNE_CENTERS: Record<string, { latitude: number; longitude: numb
   'Port-Bouët': { latitude: 5.257, longitude: -3.927 },
   Attécoubé: { latitude: 5.337, longitude: -4.041 },
   Adjamé: { latitude: 5.358, longitude: -4.024 },
+  Anyama: { latitude: 5.496, longitude: -4.051 },
+  Bingerville: { latitude: 5.358, longitude: -3.889 },
+  Songon: { latitude: 5.335, longitude: -4.206 },
 };

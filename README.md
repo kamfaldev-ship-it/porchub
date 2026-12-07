@@ -29,6 +29,7 @@ src/data/         logique et données : spots (SPOT_TYPES), logic (TYPE_LABELS),
 src/state/        états partagés (session, recherche, alertes, messages de l'équipe)
 src/ui/           composants ; symbols.generated.ts (extrait des maquettes, ne pas modifier) ; accessories.ts (dessins des catégories)
 src/admin/        composants de l'administration
+supabase/functions/    fonctions serveur (Deno) : send-sms (hook Supabase : code de connexion des vendeurs sur WhatsApp par Infobip, SMS en secours) ; _shared = Infobip/Twilio/Orange
 supabase/migrations/   scripts SQL, à exécuter dans l'ordre dans Supabase › SQL Editor (déjà exécutés : ne jamais les réécrire)
 supabase/tests/        tests de la base
 e2e/              robot et faux serveur Supabase

@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { distanceMeters, formatDistance, formatHour, formatPrice, formatRating, LatLng, openStatus } from '@/data/logic';
 import { track } from '@/data/events';
 import { isFavorite, markSeen } from '@/data/me';
+import { Pop } from '@/ui/motion';
 import type { Spot } from '@/data/spots';
 import { useMe } from '@/state/me';
 import { StatusBadge } from '@/ui/Badge';
@@ -119,7 +120,9 @@ function Content({ spot, origin, now, onClose, onFull }: Props & { spot: Spot })
       <View style={styles.actions}>
         <Btn label="Itinéraire" icon="nav" kind="dark" style={styles.action} onPress={directions} />
         <Pressable accessibilityRole="button" accessibilityLabel={favorite ? 'Modifier les favoris' : 'Ajouter aux favoris'} onPress={() => setSaving(true)} style={styles.fav}>
-          <Icon name="heart" color={favorite ? colors.orange : colors.brun} filled={favorite} />
+          <Pop trigger={favorite}>
+            <Icon name="heart" color={favorite ? colors.orange : colors.brun} filled={favorite} />
+          </Pop>
         </Pressable>
       </View>
       {onFull && (

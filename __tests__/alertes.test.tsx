@@ -167,12 +167,12 @@ describe('dans l’application', () => {
     expect(spies.videos.mock.calls.length).toBe(calls + 1);
   });
 
-  test('sans compte : pas d’interrupteur, un renvoi vers la connexion', async () => {
+  test('sans compte : le profil renvoie à la connexion, sans interrupteur', async () => {
     await AsyncStorage.clear();
+    await (global as any).mockGuest();
     await start('/profil');
-    expect(screen.queryByRole('switch', { name: 'Notifications' })).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Se connecter pour les notifications' }));
     expect(screen).toHavePathname('/connexion');
+    expect(screen.queryByRole('switch', { name: 'Notifications' })).toBeNull();
   });
 
   test('toucher une alerte ouvre le bon écran ; des données douteuses ne font rien', async () => {

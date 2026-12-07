@@ -46,8 +46,13 @@ e2e/captures-hd/
 e2e/captures-ip/
 dist-admin/
 dist-legal/
+dist-telecharger/
 
 # Identifiants des comptes de démonstration
 store/comptes-demo.md
 e2e/captures-store/
 store/visuels/
+
+# Cloudflare / Supabase CLI (état local)
+.wrangler/
+supabase/.temp/

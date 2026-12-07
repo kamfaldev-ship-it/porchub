@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthSync } from '@/auth';
+import { LoginGate } from '@/auth/LoginGate';
 import { AccountSync } from '@/state/AccountSync';
 import { AlertsProvider } from '@/state/alerts';
 import { MeProvider } from '@/state/me';
@@ -62,6 +63,7 @@ export default function RootLayout() {
                   {/* Filtres : panneau qui monte du bas, comme une feuille. */}
                   <Stack.Screen name="filtres" options={{ animation: 'slide_from_bottom' }} />
                 </Stack>
+                <LoginGate />
                 <TeamNotices />
                 <OfflineGate />
                 <LaunchSplash />

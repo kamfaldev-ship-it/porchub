@@ -14,12 +14,13 @@ async function database() {
   const db = new PGlite();
   // Comme Supabase par défaut : tout est accordé aux rôles publics, la migration doit le retirer.
   await db.exec(`
-    create role anon; create role authenticated;
+    create role anon; create role authenticated; create role service_role;
     create schema auth;
-    create table auth.users (id uuid primary key, phone text, created_at timestamptz not null default now(), last_sign_in_at timestamptz);
+    create table auth.users (id uuid primary key, phone text, email text, created_at timestamptz not null default now(), last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('test.jwt', true), ''), '{}')::jsonb $$;
     grant usage on schema auth, public to anon, authenticated;
-    grant execute on function auth.uid() to anon, authenticated;
+    grant execute on function auth.uid(), auth.jwt() to anon, authenticated;
     alter default privileges in schema public grant all on tables to anon, authenticated;
     alter default privileges in schema public grant execute on functions to anon, authenticated;
     insert into auth.users (id) values ('${OLD}');
@@ -844,4 +845,89 @@ test('tableau de bord, communes et recherche', async () => {
   assert.deepEqual(found.users.map((u) => u.id), [B]);
   assert.deepEqual((await call(READ, "public.admin_search('tantie')")).spots.map((s) => s.id), [AWA]);
   assert.deepEqual((await call(READ, "public.admin_search('%')")).spots, [], 'les jokers sont pris à la lettre');
+});
+
+test('SMS : au plus 3 codes par numéro et par 24 h, et personne d’autre que le serveur n’y touche', async () => {
+  const { db, as } = await database();
+  const phone = 'tel:+2250700000001';
+  const ask = async () => (await db.query(`select public.sms_autorise('${phone}') as ok`)).rows[0].ok;
+  assert.deepEqual([await ask(), await ask(), await ask(), await ask()], [true, true, true, false]);
+  assert.equal((await db.query(`select public.sms_autorise('tel:+2250500000002') as ok`)).rows[0].ok, true);
+  await db.query(`update public.sms_envois set sent_at = now() - interval '25 hours' where phone = '${phone}'`);
+  assert.equal(await ask(), true);
+  for (const role of ['anon', 'authenticated']) {
+    await denied(as(role, A, 'select * from public.sms_envois'));
+    await denied(as(role, A, `select public.sms_autorise('${phone}')`));
+  }
+});
+
+test('vendeur : numéro prouvé par une connexion par code WhatsApp, exigé pour le spot une fois l’interrupteur allumé', async () => {
+  const { db, as } = await database();
+  const otp = (uid) => db.exec(`select set_config('test.jwt', '{"amr":[{"method":"otp","timestamp":1}]}', false)`).then(() => as('authenticated', uid, 'select public.mark_phone_verified()'));
+  const password = (uid) => db.exec(`select set_config('test.jwt', '{"amr":[{"method":"password","timestamp":1}]}', false)`).then(() => as('authenticated', uid, 'select public.mark_phone_verified()'));
+  const verified = async (uid) => (await db.query(`select phone_verified, verified_phone from public.profiles where id = '${uid}'`)).rows[0];
+
+  // Interrupteur éteint : rien ne change.
+  await as('authenticated', A, submit());
+  await db.exec(`delete from public.spots where owner_id = '${A}'`);
+  await db.exec(`update public.server_flags set enabled = true where key = 'verif_numero'`);
+  await assert.rejects(as('authenticated', A, submit()), /NUMERO_A_VERIFIER/);
+
+  await assert.rejects(password(A), /CODE_REQUIS/); // ancienne connexion par mot de passe : ne prouve rien
+  await assert.rejects(as('authenticated', null, 'select public.mark_phone_verified()'), /Connexion requise/);
+  await denied(as('anon', null, 'select public.mark_phone_verified()'));
+  assert.equal((await verified(A)).phone_verified, false);
+  await otp(A);
+  assert.deepEqual(await verified(A), { phone_verified: true, verified_phone: '+2250700000001' });
+  await as('authenticated', A, submit());
+
+  // Un compte e-mail (client) n'a pas de numéro à prouver, même connecté par code.
+  await db.exec(`update auth.users set email = 'aya@example.com', phone = null where id = '${B}'`);
+  await assert.rejects(otp(B), /NUMERO_INVALIDE/);
+  await assert.rejects(as('authenticated', B, submit()), /NUMERO_A_VERIFIER/);
+  for (const role of ['anon', 'authenticated']) await denied(as(role, B, 'select * from public.server_flags'));
+  await denied(as('authenticated', B, `update public.profiles set phone_verified = true, verified_phone = 'x'`));
+  await db.exec(`select set_config('test.jwt', '', false)`);
+});
+
+test('vidéos R2 : interrupteur éteint = comme avant ; allumé, la vidéo n’a plus besoin de Supabase Storage', async () => {
+  const { db, as, id } = await live();
+  // Éteint : un fichier absent de Supabase Storage est toujours refusé.
+  await assert.rejects(add(as, A, file(A, 'r2.mp4')), /VIDEO_INVALIDE file/);
+
+  await db.exec("update public.server_flags set enabled = true where key = 'videos_r2'");
+  const video = (await as('authenticated', A, `select public.vendor_add_video('${file(A, 'r2.mp4')}', 'Porc', 12, 5000000) as id`)).rows[0].id;
+  assert.deepEqual((await db.query(`select r2, size::int as size from public.spot_videos where id = '${video}'`)).rows, [{ r2: true, size: 5000000 }]);
+  // Un chemin qui n'est pas dans son dossier reste refusé, et la taille doit rester raisonnable.
+  await assert.rejects(as('authenticated', A, `select public.vendor_add_video('${file(B, 'r2.mp4')}', 'Porc', 12)`), /VIDEO_INVALIDE file/);
+  assert.equal((await as('authenticated', A, `select public.vendor_add_video('${file(A, 'r3.mp4')}', 'Porc', 12, 999999999) as id`)).rows.length, 1);
+  assert.equal((await db.query(`select size from public.spot_videos where path = '${file(A, 'r3.mp4')}'`)).rows[0].size, null);
+
+  // En attente : personne ne la lit ; approuvée : tout le monde.
+  const media = async () => (await as('anon', null, `select path from public.spot_media('${id}')`)).rows.map((r) => r.path);
+  assert.deepEqual(await media(), []);
+  assert.equal((await as('anon', null, `select public.video_is_public('${file(A, 'r2.mp4')}') as p`)).rows[0].p, false);
+  await db.exec(`update public.spot_videos set status = 'approved' where id = '${video}'`);
+  assert.deepEqual(await media(), [file(A, 'r2.mp4')]);
+  assert.equal((await as('anon', null, `select public.video_is_public('${file(A, 'r2.mp4')}') as p`)).rows[0].p, true);
+
+  // Le Worker lit le niveau d'équipe : aucun pour un vendeur, rien pour un visiteur.
+  assert.equal((await as('authenticated', A, 'select public.video_equipe() as n')).rows[0].n, 0);
+  await denied(as('anon', null, 'select public.video_equipe()'));
+});
+
+test('communes : les 13 du district d’Abidjan sont acceptées, une commune inconnue est refusée', async () => {
+  const { db, as } = await database();
+  const C = '00000000-0000-0000-0000-00000000000c';
+  const D = '00000000-0000-0000-0000-00000000000d';
+  await db.exec(`insert into auth.users (id, phone) values ('${C}', '2250700000003'), ('${D}', '2250700000004')`);
+  for (const [uid, commune] of [[A, 'Songon'], [B, 'Anyama'], [C, 'Bingerville']]) {
+    const { id } = (await as('authenticated', uid, submit({ commune }))).rows[0];
+    assert.match(id, /^v-[0-9a-f]{32}$/);
+    assert.equal((await mySpot(as, uid))[0].commune, commune);
+  }
+  await assert.rejects(as('authenticated', D, submit({ commune: 'Paris' })), /commune/i);
+  // La page « Communes » de l'équipe les liste aussi.
+  const def = (await db.query("select pg_get_functiondef('public.admin_communes()'::regprocedure) as d")).rows[0].d;
+  for (const name of ['Anyama', 'Bingerville', 'Songon']) assert.ok(def.includes(`'${name}'`), name);
 });

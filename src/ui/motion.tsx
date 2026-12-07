@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, PressableProps, StyleProp, ViewStyle } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, Platform, Pressable, PressableProps, StyleProp, View, ViewStyle } from 'react-native';
 
 /**
  * Mouvements de l'app : une seule source pour les durées, les courbes et les petites animations.
@@ -121,4 +121,24 @@ export function Float({ children, amplitude = 6, delay = 0 }: { children: ReactN
   const scale = enter.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] });
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -amplitude] });
   return <Animated.View style={{ opacity: enter.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0, 1, 1] }), transform: [{ translateY }, { scale }] }}>{children}</Animated.View>;
+}
+
+/** Point « vivant » : un anneau s'élargit et s'efface en douceur. Fixe si les animations sont réduites. */
+export function PulseDot({ color, size = 8, live = true }: { color: string; size?: number; live?: boolean }) {
+  const [t] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!live || reduced) return;
+    const loop = Animated.loop(Animated.timing(t, { toValue: 1, duration: 1900, easing: EASE_OUT, useNativeDriver: native }));
+    loop.start();
+    return () => loop.stop();
+  }, [t, live]);
+  const scale = t.interpolate({ inputRange: [0, 1], outputRange: [1, 2.8] });
+  const opacity = t.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] });
+  const dot = { width: size, height: size, borderRadius: size / 2, backgroundColor: color };
+  return (
+    <View style={{ width: size, height: size }}>
+      {live && <Animated.View pointerEvents="none" style={[dot, { position: 'absolute', opacity, transform: [{ scale }] }]} />}
+      <View style={dot} />
+    </View>
+  );
 }

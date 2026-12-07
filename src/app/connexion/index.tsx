@@ -1,66 +1,85 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Href, router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
 import { auth } from '@/auth';
-import { CredentialFields, useCredentials } from '@/auth/credentials';
-import { back, goTo } from '@/nav';
+import { isPublicPath } from '@/auth/LoginGate';
+import { checkName, checkPhones, NameField, openSupport, PhoneField, TextLink, useAction } from '@/auth/credentials';
+import { signIn } from '@/data/me';
+import { useMe } from '@/state/me';
+import { usePreferences } from '@/state/preferences';
 import { Btn } from '@/ui/Btn';
 import { Mascot } from '@/ui/Mascot';
-import { BackButton, Screen, text } from '@/ui/Onboarding';
+import { Screen, text } from '@/ui/Onboarding';
 import { colors, fonts } from '@/ui/theme';
 
-/** 16 · Connexion et inscription par numéro de téléphone et mot de passe */
+/**
+ * 16 · Connexion des clients, obligatoire pour utiliser l'app : prénom + numéro WhatsApp saisi deux fois.
+ * Pas de mot de passe, pas de code : le compte est tenu par ce téléphone, et on reste connecté.
+ */
 export default function Connexion() {
-  const { avis } = useLocalSearchParams<{ avis?: string }>();
-  const leave = () => (router.canGoBack() ? router.back() : back('/profil'));
-  const { signing, busy, error, switchMode, send, fields } = useCredentials('connexion', () => {
-    if (!avis) return goTo('/profil');
-    router.replace({ pathname: '/spot/[id]/avis', params: { id: avis } });
-  });
+  const { avis, suite } = useLocalSearchParams<{ avis?: string; suite?: string }>();
+  const { apply } = useMe();
+  const { onboarded } = usePreferences();
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [again, setAgain] = useState('');
+  const { busy, error, raison, run, clear } = useAction();
 
-  const label = busy ? 'Un instant…' : signing ? 'Créer mon compte' : 'Se connecter';
+  const submit = () =>
+    run(
+      checkName(name) ?? checkPhones(phone, again),
+      () => auth().client(phone, name.trim()),
+      () => {
+        apply((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }));
+        if (avis) return router.replace({ pathname: '/spot/[id]/avis', params: { id: avis } });
+        // La page demandée, sauf l'accueil : la première fois, la présentation passe avant.
+        if (suite && suite !== '/accueil' && suite.startsWith('/') && !isPublicPath(suite)) return router.replace(suite as Href);
+        router.replace(onboarded ? '/accueil' : '/onboarding/valeur');
+      },
+    );
+  const edit = (set: (v: string) => void) => (v: string) => { set(v); clear(); };
 
   return (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: colors.creme }}>
       <Screen>
-        <View style={styles.top}>
-          <BackButton onPress={leave} />
-          <Pressable accessibilityRole="button" accessibilityLabel="Plus tard" onPress={leave} style={styles.later}>
-            <Text style={styles.link}>Plus tard</Text>
-          </Pressable>
-        </View>
         <View style={styles.mascot}>
-          <Mascot mood="content" size={signing ? 100 : 150} />
+          <Mascot mood="content" size={120} />
         </View>
-        <Text accessibilityRole="header" style={[text.title, { fontSize: 32, lineHeight: 36 }]}>{signing ? 'Crée ton compte.' : 'Connecte-toi avec ton numéro.'}</Text>
-        <Text style={[text.body, { fontSize: 16, lineHeight: 24 }]}>{signing ? 'Ton numéro et un mot de passe suffisent.' : 'Avec ton numéro et ton mot de passe.'}</Text>
+        <Text accessibilityRole="header" style={[text.title, { fontSize: 32, lineHeight: 36 }]}>Bienvenue sur PorcHub.</Text>
+        <Text style={[text.body, { fontSize: 16, lineHeight: 24 }]}>Ton prénom et ton numéro WhatsApp, et c’est fini. Pas de mot de passe : tu restes connecté.</Text>
 
-        <CredentialFields {...fields} />
+        <View style={styles.fields}>
+          <NameField value={name} onChange={edit(setName)} />
+          <PhoneField label="Ton numéro WhatsApp" value={phone} onChange={edit(setPhone)} />
+          <PhoneField label="Confirme ton numéro WhatsApp" value={again} onChange={edit(setAgain)} onSubmit={() => { void submit(); }} hint="Tape-le une deuxième fois, pour être sûr qu’il est juste." />
+        </View>
+
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+        {raison === 'vendeur' && (
+          <TextLink label="Me connecter avec mon code" onPress={() => router.push({ pathname: '/vendeur/compte', params: { mode: 'connexion', numero: phone } })} />
+        )}
+        {raison === 'autre-telephone' && (
+          <>
+            <TextLink label="J’ai un code de récupération" onPress={() => router.push({ pathname: '/recuperation', params: { numero: phone } })} />
+            <TextLink label="Demander un code à l’équipe" onPress={() => openSupport(`je change de téléphone, mon numéro PorcHub est le ${phone}.`)} />
+          </>
+        )}
 
         <View style={{ flex: 1, minHeight: 20 }} />
-        {!auth().online && <Text style={styles.test}>Mode test : le compte reste sur ce téléphone, le mot de passe n’est pas vérifié.</Text>}
-        <Btn label={label} block disabled={busy} onPress={() => { void send(); }} />
-        <Pressable accessibilityRole="button" accessibilityLabel={signing ? 'J’ai déjà un compte' : 'Créer un compte'} disabled={busy} onPress={switchMode} style={styles.switch}>
-          <Text style={styles.link}>{signing ? 'J’ai déjà un compte' : 'Créer un compte'}</Text>
-        </Pressable>
+        {!auth().online && <Text style={styles.test}>Mode test : rien ne part au serveur.</Text>}
+        <Btn label={busy ? 'Un instant…' : 'C’est parti'} block disabled={busy} onPress={() => { void submit(); }} />
+        <TextLink label="Tu tiens un spot ? Espace vendeur" disabled={busy} onPress={() => router.push('/vendeur/compte')} />
         <Text style={styles.legal}>En continuant, tu acceptes les conditions d’utilisation et la politique de confidentialité.</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Lire les conditions" onPress={() => router.push('/conditions')} style={styles.read}>
-          <Text style={styles.linkSmall}>Lire les conditions</Text>
-        </Pressable>
+        <TextLink label="Lire les conditions" onPress={() => router.push('/conditions')} />
       </Screen>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  later: { minHeight: 44, minWidth: 64, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: 8 },
-  link: { fontFamily: fonts.textBold, fontSize: 16, color: colors.orangeFonce },
-  mascot: { alignItems: 'center', marginTop: 20, marginBottom: 16 },
-  linkSmall: { fontFamily: fonts.textBold, fontSize: 14, color: colors.orangeFonce },
-  switch: { minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  error: { fontFamily: fonts.textBold, fontSize: 14, color: colors.rougeFonce, marginTop: 8 },
+  mascot: { alignItems: 'center', marginTop: 8, marginBottom: 12 },
+  fields: { gap: 14 },
+  error: { fontFamily: fonts.textBold, fontSize: 14, lineHeight: 20, color: colors.rougeFonce, marginTop: 12 },
   test: { fontFamily: fonts.textBold, fontSize: 13, color: colors.orangeFonce, textAlign: 'center', marginBottom: 8 },
-  legal: { fontFamily: fonts.text, fontSize: 14, lineHeight: 21, color: colors.taupe, textAlign: 'center' },
-  read: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  legal: { fontFamily: fonts.text, fontSize: 13, lineHeight: 19, color: colors.taupe, textAlign: 'center' },
 });

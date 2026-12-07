@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ago } from '@/data/details';
 import { deleteReview, myReviews } from '@/data/me';
 import { server } from '@/data/server';
 import { useSpots } from '@/state/spots';
+import { usePull } from '@/ui/usePull';
 import { back, goTo } from '@/nav';
 import { useMe } from '@/state/me';
 import { useNow } from '@/state/useNow';
@@ -27,6 +28,7 @@ export default function MesAvis() {
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { spots, refresh } = useSpots();
+  const pull = usePull(refresh);
   const closeDelete = () => { setDoomed(null); setFailure(null); };
   const remove = async (spotId: string) => {
     setBusy(true);
@@ -50,7 +52,7 @@ export default function MesAvis() {
         <BackButton onPress={() => (router.canGoBack() ? router.back() : back('/profil'))} />
         <Text accessibilityRole="header" style={styles.title}>Mes avis · {reviews.length}</Text>
       </View>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={styles.body} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.orange} />}>
         {reviews.map(({ review, spot }) => (
           <View key={spot.id} style={styles.card}>
             <View style={styles.line}>

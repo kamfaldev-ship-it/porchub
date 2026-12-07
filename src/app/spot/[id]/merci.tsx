@@ -5,6 +5,7 @@ import { myName } from '@/data/me';
 import { server } from '@/data/server';
 import { useMe } from '@/state/me';
 import { Btn } from '@/ui/Btn';
+import { Confetti } from '@/ui/Confetti';
 import { Mascot } from '@/ui/Mascot';
 import { haptic } from '@/ui/motion';
 import { Screen, text } from '@/ui/Onboarding';
@@ -20,6 +21,7 @@ export default function Merci() {
   const toSpot = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/spot/[id]', params: { id } }));
   return (
     <Screen>
+      <Confetti />
       <View style={styles.center}>
         <View style={styles.circle}>
           <Mascot mood="content" size={210} live />

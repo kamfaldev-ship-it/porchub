@@ -16,7 +16,7 @@ export default function AccueilVendeur() {
   const insets = useSafeAreaInsets();
   const { me } = useMe();
   const { spot } = useMySpot();
-  const start = () => router.push(spot ? '/vendeur/mon-spot' : me.session ? '/vendeur/spot' : '/vendeur/compte');
+  const start = () => router.push(spot ? '/vendeur/mon-spot' : '/vendeur/compte'); // le compte vérifie le code à 4 chiffres
   const login = () => router.push(me.session ? '/vendeur/mon-spot' : { pathname: '/vendeur/compte', params: { mode: 'connexion' } });
 
   return (
@@ -31,10 +31,10 @@ export default function AccueilVendeur() {
               <Text style={styles.logo}>Porc<Text style={{ color: colors.orangeClair }}>Hub</Text></Text>
               <View style={styles.pill}><Text style={styles.pillText}>Vendeurs</Text></View>
             </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="J’ai un compte" onPress={login} style={styles.account}>
+              <Text style={styles.accountText}>Connexion</Text>
+            </Pressable>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="J’ai un compte" onPress={login} style={styles.account}>
-            <Text style={styles.accountText}>J’ai un compte</Text>
-          </Pressable>
           <View style={styles.halo}>
             <Mascot mood="fourchette" size={150} live />
           </View>
@@ -91,13 +91,13 @@ const styles = StyleSheet.create({
   hero: { backgroundColor: colors.brun, paddingHorizontal: 24, paddingBottom: 30, borderBottomLeftRadius: 36, borderBottomRightRadius: 36 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { width: 44, height: 44, marginLeft: -10, alignItems: 'center', justifyContent: 'center' },
-  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   logo: { fontFamily: fonts.display, fontSize: 24, color: colors.creme },
   pill: { backgroundColor: colors.orange, borderRadius: 99, paddingVertical: 3, paddingHorizontal: 10 },
   pillText: { fontFamily: fonts.textBold, fontSize: 12, color: colors.brun },
-  account: { alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' },
-  accountText: { fontFamily: fonts.textBold, fontSize: 15, color: colors.creme, textDecorationLine: 'underline' },
-  halo: { alignSelf: 'center', width: 190, height: 190, borderRadius: 99, backgroundColor: colors.orange, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  account: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 99, borderWidth: 1.5, borderColor: 'rgba(255,248,236,0.5)' },
+  accountText: { fontFamily: fonts.textBold, fontSize: 15, color: colors.creme },
+  halo: { alignSelf: 'center', width: 190, height: 190, borderRadius: 99, backgroundColor: colors.orange, alignItems: 'center', justifyContent: 'center', marginTop: 8, marginBottom: 20 },
   title: { fontFamily: fonts.display, fontSize: 38, lineHeight: 41, color: colors.creme, marginBottom: 12 },
   lead: { fontFamily: fonts.text, fontSize: 17, lineHeight: 25, color: colors.sable },
   content: { paddingHorizontal: 20, paddingVertical: 24, gap: 18 },

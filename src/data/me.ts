@@ -68,7 +68,7 @@ export function parseMe(raw: string | null): Me {
     const p = JSON.parse(raw ?? 'null');
     if (!p || typeof p !== 'object') return EMPTY_ME;
     return {
-      session: isText(p.session) && isValidPhone(p.session) ? p.session : null,
+      session: isText(p.session) && isAccount(p.session) ? p.session : null,
       names: Object.fromEntries(Object.entries(p.names ?? {}).filter((e): e is [string, string] => isText(e[1]))),
       reviews: (Array.isArray(p.reviews) ? p.reviews : [])
         .filter((r: MyReview) => r && isText(r.spotId) && isText(r.owner) && note(r.stars) > 0)
@@ -93,6 +93,13 @@ export function parseMe(raw: string | null): Me {
 }
 
 /* Numéros ivoiriens : 10 chiffres commençant par 0. */
+/** Compte = numéro (vendeurs, 10 chiffres) ou e-mail (clients). */
+export const MAX_EMAIL = 254;
+export const cleanEmail = (t: string) => t.trim().toLowerCase().slice(0, MAX_EMAIL);
+export const isEmail = (t: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(t);
+export const isAccount = (id: string) => isValidPhone(id) || isEmail(id);
+/** Ce qui s'affiche sous le nom : l'e-mail tel quel, ou le numéro au format +225. */
+export const accountLabel = (id: string) => (isEmail(id) ? id : fullPhone(id));
 export const phoneDigits = (t: string) => t.replace(/\D/g, '').slice(0, 10);
 export const isValidPhone = (digits: string) => /^0\d{9}$/.test(digits);
 export const formatPhone = (digits: string) => digits.replace(/(\d{2})(?=\d)/g, '$1 ');
@@ -179,7 +186,7 @@ export const setMyReviews = (me: Me, owner: string, reviews: MyReview[]): Me => 
 export const deleteReview = (me: Me, spotId: string): Me => ({ ...me, reviews: me.reviews.filter((r) => !(r.owner === me.session && r.spotId === spotId)) });
 
 /* Compte */
-export const signIn = (me: Me, phone: string): Me => (isValidPhone(phone) ? { ...me, session: phone } : me);
+export const signIn = (me: Me, account: string): Me => (isAccount(account) ? { ...me, session: account } : me);
 /**
  * Les favoris et blocages enregistrés en ligne quittent le téléphone avec le compte :
  * la personne suivante ne doit pas les voir. Ceux pas encore envoyés restent.

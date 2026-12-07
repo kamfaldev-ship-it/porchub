@@ -1,4 +1,4 @@
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,8 +26,8 @@ export default function EcrireAvis() {
   const spot = useSpot(id);
   if (!spot) return <SpotNotFound />;
   if (!ready) return <View style={styles.root} />;
-  // Un avis demande un compte.
-  if (!me.session) return <Redirect href={{ pathname: '/connexion', params: { avis: spot.id } }} />;
+  // Sans compte, LoginGate renvoie vers la connexion, qui ramène ici ensuite.
+  if (!me.session) return <View style={styles.root} />;
   return <Formulaire key={spot.id} spot={spot} />;
 }
 

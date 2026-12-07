@@ -22,6 +22,9 @@ const server = await serve('dist', { spa: true });
 const supabase = await fakeSupabase();
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const problems = [];
+// Refus voulus par les scénarios (code faux, numéro déjà pris, mot de passe du téléphone inconnu) : pas des erreurs.
+const refusal = (url) => url.includes(`:${FAKE_PORT}/auth/v1/`) || url.includes(`:${FAKE_PORT}/functions/v1/compte`);
+const noisy = (m) => ['error', 'warning'].includes(m.type()) && !(m.text().startsWith('Failed to load resource') && refusal(m.location().url));
 await mkdir(DIR, { recursive: true });
 
 // ROBOT=admin : seulement l'administration (pour aller vite pendant le travail).
@@ -35,7 +38,7 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
   page.on('pageerror', (e) => problems.push(`[${label}] erreur JS : ${e.message}`));
   // Les refus du faux serveur (mauvais mot de passe, numéro déjà pris) sont voulus par le scénario.
   // Le navigateur interrompt aussi la lecture d'une vidéo quand on change d'écran.
-  const expected = (url) => url.includes(`:${FAKE_PORT}/auth/v1/`) || url.includes('/storage/v1/object/sign/videos/') || url.startsWith('blob:');
+  const expected = (url) => refusal(url) || url.includes('/storage/v1/object/sign/videos/') || url.startsWith('blob:');
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !(m.text().startsWith('Failed to load resource') && expected(m.location().url)) && problems.push(`[${label}] console ${m.type()} : ${m.text()}`));
   page.on('requestfailed', (r) => !expected(r.url()) && problems.push(`[${label}] requête échouée : ${r.url()}`));
 
@@ -70,7 +73,32 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
   await button('Commencer').waitFor();
   await page.waitForTimeout(900);
   await shot('01-splash');
-  await button('Commencer').click(); await at('/onboarding/valeur'); await shot('02-valeur');
+  // Compte obligatoire (décision du 5 décembre 2026) : sans compte, même la carte renvoie à la connexion.
+  await page.goto(`${server.url}/accueil`); await at('/connexion');
+  await page.goto(server.url); await button('Commencer').waitFor(); await page.waitForTimeout(600);
+  await button('Commencer').click(); await at('/connexion'); await shot('16-connexion');
+  {
+    const field = (name) => page.getByRole('textbox', { name, exact: true }).locator('visible=true');
+    const sees = async (t) => (await page.getByText(t).locator('visible=true').count()) > 0;
+    if (await sees(/Mode test/)) problems.push(`[${label}] mode test annoncé alors que le serveur est relié`);
+    if ((await button('Plus tard').count()) || (await button('Retour').count())) problems.push(`[${label}] la connexion obligatoire se contourne`);
+    await button('C’est parti').click();
+    if (!(await sees('Écris ton prénom.'))) problems.push(`[${label}] prénom vide accepté`);
+    await field('Ton prénom').fill('Aya');
+    await field('Ton numéro WhatsApp').fill('0700000001');
+    await field('Confirme ton numéro WhatsApp').fill('0700000010');
+    await button('C’est parti').click();
+    if (!(await sees('Les deux numéros ne sont pas pareils. Vérifie-les.'))) problems.push(`[${label}] numéros différents acceptés`);
+    if (supabase.users.size) problems.push(`[${label}] un compte est créé avec des numéros différents`);
+    await shot('16-connexion-erreur');
+    await button('Lire les conditions').click(); await at('/conditions'); await button('Retour').click(); await at('/connexion');
+    await field('Confirme ton numéro WhatsApp').fill('0700000001');
+    await button('C’est parti').dblclick();
+    await at('/onboarding/valeur');
+    const aya = supabase.users.get('2250700000001');
+    if (supabase.users.size !== 1 || aya?.name !== 'Aya' || !/^[A-Za-z0-9_-]{43}$/.test(aya?.password ?? '')) problems.push(`[${label}] compte client mal créé : ${JSON.stringify([...supabase.users.values()])}`);
+  }
+  await shot('02-valeur');
   await button('Suivant').click(); await at('/onboarding/localisation'); await shot('03-localisation');
   await button('Retour').click(); await at('/onboarding/valeur');
   await button('Suivant').click(); await at('/onboarding/localisation');
@@ -121,7 +149,7 @@ async function administration() {
   supabase.db.admins.clear(); supabase.db.suspended.clear(); supabase.db.broken.clear(); supabase.db.slow.clear();
   const at0 = '2026-11-26T10:00:00Z';
   const person = (n, name) => {
-    const u = { id: `00000000-0000-0000-0000-0000000009${n}`, phone: `22507000000${n}`, password: 'motdepasse1', name, created_at: at0, last_sign_in_at: at0 };
+    const u = { id: `00000000-0000-0000-0000-0000000009${n}`, phone: `22507000000${n}`, name, pin: '2580', password: 'x', created_at: at0, last_sign_in_at: at0 };
     supabase.users.set(u.phone, u);
     return u;
   };
@@ -147,7 +175,7 @@ async function administration() {
   await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   page.on('pageerror', (e) => problems.push(`[${label}] erreur JS ${e.message}`));
   // Panne voulue (Communes) et vidéo d'essai sans fichier.
-  const broken = (url) => url.includes('/rpc/admin_communes') || url.includes('/storage/v1/object/sign/videos/') || url.includes(`:${FAKE_PORT}/auth/v1/`);
+  const broken = (url) => url.includes('/rpc/admin_communes') || url.includes('/storage/v1/object/sign/videos/') || refusal(url);
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !(m.text().startsWith('Failed to load resource') && broken(m.location().url)) && problems.push(`[${label}] console ${m.text()} ${m.location().url}`));
   const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');
   const link = (name) => page.getByRole('link', { name, exact: true }).locator('visible=true');
@@ -168,16 +196,18 @@ async function administration() {
       if (box.height < 31.5 || box.width < 31.5) problems.push(`[${label}] ${name} : « ${await b.getAttribute('aria-label')} » trop petit (${Math.round(box.width)}×${Math.round(box.height)})`);
     }
   };
-  const login = async (number) => {
-    await field('Ton numéro de téléphone').fill(number);
-    await field('Mot de passe').fill('motdepasse1');
-    await button('Se connecter').click(); await pause(2000);
+  const login = async (number, code = '2580') => {
+    await field('Ton numéro').fill(number);
+    await field('Ton code à 4 chiffres').fill(code);
+    await button('Me connecter').click(); await pause(2000);
   };
 
   try {
     // 01 · Connexion ; un compte hors équipe est refusé.
     await go('/admin');
     await shot('a01-connexion');
+    await login('0700000090', '1111');
+    check(await sees(/Code incorrect/), 'un code admin faux est accepté');
     await login('0700000092');
     check(await sees('Accès réservé à l’équipe PorcHub.'), 'un compte hors équipe entre dans l’administration');
     await button('Se déconnecter').click(); await pause(1500);
@@ -246,6 +276,10 @@ async function administration() {
     await field('Raison de la consultation').fill('Litige signalé par un vendeur');
     await button('Afficher').click(); await pause(1200);
     check(await sees('+2250700000092'), 'le numéro n’est pas affiché après la raison');
+    // Nouveau téléphone ou code oublié : l'équipe donne un code de récupération.
+    await button('Donner un code de récupération').click(); await pause(1200);
+    check((await sees('482 913')) && supabase.users.get('2250700000092')?.recup === '482913', 'le code de récupération n’est pas donné');
+    await shot('a09-code-recuperation');
 
     // 11, 16 · Communes, puis panne du serveur.
     await link('Communes').click(); await pause(1500);
@@ -282,10 +316,10 @@ async function administration() {
   const app = await phone.newPage();
   await app.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   app.on('pageerror', (e) => problems.push(`[${label}] application : erreur JS ${e.message}`));
-  await app.goto(`${server.url}/connexion`); await app.waitForTimeout(1500);
-  await app.getByLabel('Ton numéro de téléphone', { exact: true }).fill('0700000092');
-  await app.getByLabel('Mot de passe', { exact: true }).fill('motdepasse1');
-  await app.getByRole('button', { name: 'Se connecter', exact: true }).click(); await app.waitForTimeout(2500);
+  await app.goto(`${server.url}/vendeur/compte?mode=connexion`); await app.waitForTimeout(1500);
+  await app.getByLabel('Ton numéro WhatsApp', { exact: true }).fill('0700000092');
+  await app.getByLabel('Ton code à 4 chiffres', { exact: true }).fill('2580');
+  await app.getByRole('button', { name: 'Me connecter', exact: true }).click(); await app.waitForTimeout(2500);
   check((await app.getByText('Merci de rester courtois dans tes avis.').count()) > 0, 'le message de l’équipe ne s’affiche pas dans l’application');
   await app.screenshot({ path: `${DIR}/${label}-message-equipe.png` });
   await app.getByRole('button', { name: 'J’ai compris', exact: true }).click().catch(() => {}); await app.waitForTimeout(1000);
@@ -411,7 +445,7 @@ async function liste(page, { button, at, shot, label, viewport }) {
   await drag(track.x + track.width - 2); check(await sees('Toutes distances'), 'le curseur ne revient pas à « sans limite »');
   await page.getByRole('switch', { name: 'Ferme tard' }).click();
   await page.getByRole('switch', { name: 'Ferme tard' }).click();
-  await button('+ 5 autres').click();
+  await button('+ 8 autres').click();
   for (const c of ['Climatisé', 'Terrasse']) await button(c).click();
   check(await button('Aucun spot').isDisabled(), 'le bouton reste actif sans résultat');
   await button('Réinitialiser').click();
@@ -494,9 +528,8 @@ async function compte(page, context, { button, at, shot, label }) {
   const box = (name) => page.getByRole('checkbox', { name, exact: true }).locator('visible=true');
   const root = new URL(page.url()).origin;
 
-  const secret = (name) => page.getByLabel(name, { exact: true }).locator('visible=true');
-  // Repartir sans données personnelles.
-  await page.evaluate(() => localStorage.removeItem('porchub.moi.v1'));
+  // Repartir sans favoris, toujours connecté avec le compte créé au démarrage.
+  await page.evaluate(() => localStorage.setItem('porchub.moi.v1', JSON.stringify({ session: '0700000001', names: { '0700000001': 'Aya' } })));
   await page.goto(`${root}/favoris`); await button('Explorer la carte').waitFor(); await pause(); await shot('21-favoris-vide');
   await button('Explorer la carte').click(); await at('/accueil');
 
@@ -517,32 +550,11 @@ async function compte(page, context, { button, at, shot, label }) {
   await button('Supprimer cette liste').click(); await pause();
   check(await sees('À tester'), 'les listes de base ont disparu');
 
-  // Inscription depuis « Écrire un avis ».
-  supabase.users.clear(); supabase.db.reviews.length = 0; supabase.db.blocks.length = 0; supabase.db.libraries.clear();
+  // Écrire un avis : déjà connecté, on va droit au formulaire.
+  supabase.db.reviews.length = 0; supabase.db.blocks.length = 0;
   await button('Voir Chez Tantie Awa').click(); await pause();
   await button('Voir la fiche complète').click(); await at('/spot/tantie-awa');
-  await button('Écrire un avis').click(); await at('/connexion'); await shot('16-connexion');
-  check(!(await sees(/Mode test : le compte reste/)), 'mode test annoncé alors que le serveur est relié');
-  await button('Se connecter').click(); check(await sees(/10 chiffres qui commence/), 'numéro vide accepté');
-  await button('Lire les conditions').click(); await at('/conditions'); await button('Retour').click(); await at('/connexion');
-  await field('Ton numéro de téléphone').pressSequentially('0700000001', { delay: 25 });
-  check((await field('Ton numéro de téléphone').inputValue()) === '07 00 00 00 01', `numéro mal mis en forme : ${await field('Ton numéro de téléphone').inputValue()}`);
-  await secret('Mot de passe').fill('motdepasse1');
-  await button('Se connecter').click(); await pause();
-  check(await sees('Numéro ou mot de passe incorrect.'), 'un compte inexistant n’est pas refusé');
-  await button('Créer un compte').click(); await pause();
-  await button('Créer mon compte').click(); check(await sees('Entre ton mot de passe.'), 'inscription sans mot de passe');
-  await secret('Mot de passe').fill('court'); await secret('Répète le mot de passe').fill('court');
-  await button('Créer mon compte').click(); check(await sees(/au moins 8 caractères/), 'mot de passe court accepté');
-  await secret('Mot de passe').fill('motdepasse1'); await secret('Répète le mot de passe').fill('motdepasse2');
-  await button('Créer mon compte').click(); check(await sees(/sont différents/), 'répétition différente acceptée');
-  check(supabase.users.size === 0, 'un compte a été créé malgré une saisie refusée');
-  await button('Afficher le mot de passe').click();
-  check((await field('Mot de passe').inputValue()) === 'motdepasse1', '« Afficher » ne montre pas le mot de passe');
-  await button('Masquer le mot de passe').click();
-  await secret('Répète le mot de passe').fill('motdepasse1'); await shot('16-inscription');
-  await button('Créer mon compte').dblclick(); await at('/spot/tantie-awa/avis'); await shot('13-avis-vide');
-  check(supabase.users.size === 1 && supabase.users.has('2250700000001'), `comptes créés sur le serveur : ${[...supabase.users.keys()]}`);
+  await button('Écrire un avis').click(); await at('/spot/tantie-awa/avis'); await shot('13-avis-vide');
 
   // Écrire l'avis.
   await button('Publier mon avis').click(); check(await sees('Choisis d’abord ta note globale.'), 'avis publié sans note');
@@ -586,30 +598,29 @@ async function compte(page, context, { button, at, shot, label }) {
   await page.goto(`${root}/profil`); await button('Aide').waitFor(); await pause();
   check(await sees('Aya Test'), 'le compte est perdu au rechargement');
   await button('Aide').click(); await at('/aide'); await button('Retour').click(); await at('/profil');
-  await button('Se déconnecter').click(); await at('/connexion'); await button('Plus tard').click(); await at('/profil');
-  await shot('18-profil-deconnecte');
-  await button('Se connecter').click(); await at('/connexion');
-  await button('Créer un compte').click();
-  await field('Ton numéro de téléphone').fill('0700000001');
-  await secret('Mot de passe').fill('motdepasse1'); await secret('Répète le mot de passe').fill('motdepasse1');
-  await button('Créer mon compte').click(); await pause();
-  check(await sees(/Un compte existe déjà/), 'numéro déjà pris accepté');
-  await button('J’ai déjà un compte').click();
-  await secret('Mot de passe').fill('mauvais-mot-de-passe'); await button('Se connecter').click(); await pause();
-  check(await sees('Numéro ou mot de passe incorrect.'), 'mauvais mot de passe accepté');
-  await shot('16-refus');
+  await button('Se déconnecter').click(); await at('/connexion'); await shot('16-apres-deconnexion');
+  await page.goto(`${root}/favoris`); await at('/connexion');
   // Serveur injoignable : message clair, et le bouton redevient utilisable.
-  await page.route(`**:${FAKE_PORT}/auth/v1/token**`, (r) => r.abort());
-  await secret('Mot de passe').fill('motdepasse1'); await button('Se connecter').click(); await page.waitForTimeout(2500);
+  const coupe = (r) => r.abort();
+  await page.route(`**:${FAKE_PORT}/auth/v1/token**`, coupe); await page.route(`**:${FAKE_PORT}/functions/v1/**`, coupe);
+  await field('Ton prénom').fill('Aya Test');
+  await field('Ton numéro WhatsApp').fill('0700000001'); await field('Confirme ton numéro WhatsApp').fill('0700000001');
+  await button('C’est parti').click(); await page.waitForTimeout(2500);
   check(await sees(/Pas de réponse du serveur/), 'pas de message quand le serveur ne répond pas');
-  await page.unroute(`**:${FAKE_PORT}/auth/v1/token**`);
-  await secret('Mot de passe').press('Enter'); await at('/profil');
+  await shot('16-refus');
+  await page.unroute(`**:${FAKE_PORT}/auth/v1/token**`, coupe); await page.unroute(`**:${FAKE_PORT}/functions/v1/**`, coupe);
+  // Même téléphone : on retrouve son compte, sans mot de passe ni code.
+  await button('C’est parti').click(); await page.waitForURL((u) => u.pathname !== '/connexion', { timeout: 8000 }).catch(() => {}); await pause();
+  await page.goto(`${root}/profil`); await button('Aide').waitFor(); await pause();
+  check(supabase.users.size === 1, 'le même numéro a créé un second compte');
   check(await sees('Aya Test'), 'le prénom n’est pas relu depuis le serveur');
   await button('Supprimer mon compte').click(); await pause(); await shot('18-suppression');
-  await button('Supprimer définitivement').click(); await pause();
-  check((await button('Se connecter').count()) === 1 && (await button('0 favoris').count()) === 1, 'le compte n’est pas supprimé');
+  await button('Supprimer définitivement').click(); await at('/connexion');
   check(supabase.users.size === 0, 'le compte existe encore sur le serveur');
-  await page.reload(); await button('Se connecter').waitFor(); await pause();
+  // Nouveau compte pour la suite (même téléphone, même numéro : possible une fois l'ancien supprimé).
+  await field('Ton prénom').fill('Aya'); await field('Ton numéro WhatsApp').fill('0700000001'); await field('Confirme ton numéro WhatsApp').fill('0700000001');
+  await button('C’est parti').click(); await page.waitForURL((u) => u.pathname !== '/connexion', { timeout: 8000 }).catch(() => {}); await pause();
+  check(supabase.users.size === 1, 'impossible de recréer un compte après suppression');
 
   // Commune, localisation refusée, hors connexion.
   await page.goto(`${root}/localisation-refusee`); await button('Ouvrir les réglages').waitFor(); await pause(); await shot('23-localisation');
@@ -641,34 +652,36 @@ async function partage(viewport, label) {
     // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
   await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
     page.on('pageerror', (e) => problems.push(`[${label}] partage : erreur JS ${e.message}`));
-    page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`[${label}] partage : console ${m.text()}`));
+    page.on('console', (m) => noisy(m) && problems.push(`[${label}] partage : console ${m.text()}`));
     const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');
     const field = (name) => page.getByLabel(name, { exact: true }).locator('visible=true');
     const pause = (ms = 900) => page.waitForTimeout(ms);
     const sees = async (t) => (await page.getByText(t).locator('visible=true').count()) > 0;
     const go = async (path) => { await page.goto(`${server.url}${path}`); await pause(1500); };
-    const account = async (number, create) => {
-      await go('/connexion');
-      if (create) await button('Créer un compte').click();
-      await field('Ton numéro de téléphone').fill(number);
-      await field('Mot de passe').fill('motdepasse1');
-      if (create) await field('Répète le mot de passe').fill('motdepasse1');
-      await button(create ? 'Créer mon compte' : 'Se connecter').click();
-      await page.waitForURL((u) => u.pathname === '/profil', { timeout: 8000 });
-      await pause(1500);
+    const signUp = async (name, number) => {
+      await field('Ton prénom').fill(name);
+      await field('Ton numéro WhatsApp').fill(number);
+      await field('Confirme ton numéro WhatsApp').fill(number);
+      await button('C’est parti').click(); await pause(1500);
     };
-    return { context, page, button, field, pause, sees, go, account };
+    const account = async (name, number) => {
+      await go('/connexion');
+      await signUp(name, number);
+      await page.waitForURL((u) => u.pathname !== '/connexion', { timeout: 8000 });
+      await go('/profil');
+    };
+    return { context, page, button, field, pause, sees, go, account, signUp };
   };
 
-  // Téléphone 1 : Awa garde un favori avant d'avoir un compte, puis publie un avis.
+  // Téléphone 1 : Awa crée son compte, garde un favori, puis publie un avis.
   const one = await phone();
+  await one.account('Awa', '0700000021');
+  const idA = supabase.users.get('2250700000021')?.id;
   await one.go('/spot/tantie-awa');
   await one.button('Ajouter aux favoris').click(); await one.pause();
-  await one.page.getByRole('checkbox', { name: 'Mes préférés' }).click(); await one.button('Terminé').click();
-  check(supabase.db.libraries.size === 0, 'des favoris sont envoyés sans compte');
-  await one.account('0700000011', true);
-  const idA = supabase.users.get('2250700000011')?.id;
-  check(supabase.db.libraries.get(idA)?.[1].spotIds.includes('tantie-awa'), 'le favori fait sans compte n’est pas envoyé à la connexion');
+  await one.page.getByRole('checkbox', { name: 'Mes préférés' }).click(); await one.button('Terminé').click(); await one.pause(1500);
+  check(supabase.db.libraries.get(idA)?.[1].spotIds.includes('tantie-awa'), 'le favori n’est pas envoyé au serveur');
+  await one.go('/profil');
   await one.button('Modifier mon nom').click(); await one.pause();
   await one.field('Ton prénom').fill('Awa Test'); await one.button('Enregistrer').click(); await one.pause();
   await one.go('/spot/tantie-awa/avis');
@@ -684,15 +697,17 @@ async function partage(viewport, label) {
   await one.page.getByRole('checkbox', { name: 'À tester' }).click(); await one.button('Terminé').click(); await one.pause(1500);
   check(supabase.db.libraries.get(idA)?.[0].spotIds.includes('chez-nanan'), 'un nouveau favori n’est pas envoyé');
 
-  // Téléphone 2 : visiteur, puis compte qui signale et bloque.
+  // Téléphone 2 : Moussa signale, puis bloque.
   const two = await phone();
+  await two.go('/spot/tantie-awa');
+  check(new URL(two.page.url()).pathname === '/connexion', 'la fiche s’ouvre sans compte');
+  await two.account('Moussa', '0700000022');
   await two.go('/spot/tantie-awa');
   check((await two.sees('Avis partagé entre téléphones')) && (await two.sees('Awa Test')), 'le visiteur ne voit pas l’avis publié');
   await two.page.screenshot({ path: `${DIR}/${label}-07-avis-en-ligne.png` });
   await two.button('Signaler ou bloquer Awa Test').click(); await two.pause();
   await two.button('Signaler cet avis').click(); await two.button('Faux avis').click(); await two.button('Envoyer le signalement').click(); await two.pause();
   check((await two.sees('Merci. Il a bien été enregistré.')) && supabase.db.reports.length === 1 && supabase.db.reports[0].review_id === supabase.db.reviews[0]?.id, 'le signalement n’arrive pas sur le serveur');
-  await two.account('0500000022', true);
   await two.go('/spot/tantie-awa');
   await two.button('Signaler ou bloquer Awa Test').click(); await two.pause();
   await two.button('Bloquer Awa Test').click(); await two.pause(1500);
@@ -703,9 +718,18 @@ async function partage(viewport, label) {
   await two.go('/favoris');
   check(await two.sees('Rien ici pour l’instant.'), 'un autre compte voit des favoris qui ne sont pas à lui');
 
-  // Téléphone 3 : Awa retrouve tout, puis se déconnecte.
+  // Téléphone 3 : Awa change de téléphone. Son numéro est refusé tant que l'équipe ne lui a pas donné de code.
   const three = await phone();
-  await three.account('0700000011', false);
+  await three.go('/connexion');
+  await three.signUp('Awa', '0700000021');
+  check(await three.sees('Ce numéro a déjà un compte, sur un autre téléphone.'), 'un autre téléphone prend le compte d’Awa sans code');
+  await three.page.screenshot({ path: `${DIR}/${label}-16-autre-telephone.png` });
+  await three.button('J’ai un code de récupération').click(); await three.pause();
+  await three.field('Code de récupération').fill('111111'); await three.button('Récupérer mon compte').click(); await three.pause(1500);
+  check(await three.sees(/Code de récupération incorrect|expiré/), 'un faux code de récupération est accepté');
+  supabase.users.get('2250700000021').recup = '482913'; // donné par l'équipe depuis l'admin
+  await three.field('Code de récupération').fill('482913'); await three.button('Récupérer mon compte').click(); await three.pause(1500);
+  await three.go('/profil');
   check((await three.button('1 avis').count()) === 1 && (await three.button('2 favoris').count()) === 1, 'avis ou favoris non retrouvés sur un autre téléphone');
   await three.go('/mes-avis');
   check(await three.sees('Avis partagé entre téléphones'), '« Mes avis » ne vient pas du serveur');
@@ -714,7 +738,7 @@ async function partage(viewport, label) {
   await three.go('/profil');
   await three.button('Se déconnecter').click(); await three.pause(1500);
   await three.go('/favoris');
-  check(await three.sees('Rien ici pour l’instant.'), 'les favoris du compte restent sur le téléphone après déconnexion');
+  check(new URL(three.page.url()).pathname === '/connexion', 'les favoris restent ouverts après déconnexion');
   check(supabase.db.libraries.get(idA)?.some((l) => l.spotIds.length), 'la déconnexion a effacé les favoris en ligne');
 
   for (const device of [one, two, three]) await device.context.close();
@@ -741,7 +765,7 @@ async function vendeur(viewport, label) {
   // 19 h à Abidjan, et l'horloge avance ensuite normalement (un temps figé bloquerait les animations).
   await page.clock.install({ time: new Date('2026-11-26T19:00:00Z') });
   page.on('pageerror', (e) => problems.push(`[${label}] vendeur : erreur JS ${e.message}`));
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && problems.push(`[${label}] vendeur : console ${m.text()}`));
+  page.on('console', (m) => noisy(m) && problems.push(`[${label}] vendeur : console ${m.text()}`));
   const button = (name) => page.getByRole('button', { name, exact: true }).locator('visible=true');
   const field = (name) => page.getByLabel(name, { exact: true }).locator('visible=true');
   const pause = (ms = 800) => page.waitForTimeout(ms);
@@ -769,18 +793,26 @@ async function vendeur(viewport, label) {
     await page.evaluate(() => document.querySelectorAll('*').forEach((e) => (e.scrollTop = 0)));
   };
 
-  // Depuis le profil, sans compte.
-  await go('/profil');
-  await button('Mon spot (vendeur)').click(); await at('/vendeur'); await shot('v01-presentation');
+  // Espace vendeur, sans compte client : il a sa propre inscription (numéro + code à 4 chiffres).
+  await go('/vendeur'); await shot('v01-presentation');
   await button('Inscrire mon spot').click(); await at('/vendeur/compte');
   await button('Retour').click(); await at('/vendeur');
-  await button('Inscrire mon spot').click(); await at('/vendeur/compte'); await shot('v02-numero');
+  await button('Inscrire mon spot').click(); await at('/vendeur/compte'); await shot('v02-compte');
   await button('Créer mon compte').click(); await pause(300);
-  check(await sees('Entre un numéro à 10 chiffres qui commence par 0.'), 'un numéro vide passe');
-  await field('Ton numéro de téléphone').fill('0700000033');
-  await field('Mot de passe').fill('motdepasse1');
-  await field('Répète le mot de passe').fill('motdepasse1');
+  check(await sees('Écris ton prénom.'), 'un prénom vide passe');
+  await field('Ton prénom').fill('Koffi');
+  await field('Ton numéro WhatsApp').fill('0700000033'); await field('Confirme ton numéro WhatsApp').fill('0700000033');
+  await field('Choisis ton code à 4 chiffres').fill('1234'); await field('Confirme ton code').fill('1234');
+  await button('Créer mon compte').click(); await pause(300);
+  check(await sees(/trop facile/), 'le code 1234 est accepté');
+  await field('Choisis ton code à 4 chiffres').fill('4827'); await field('Confirme ton code').fill('4872');
+  await button('Créer mon compte').click(); await pause(300);
+  check(await sees('Les deux codes ne sont pas pareils.'), 'deux codes différents passent');
+  check(supabase.users.size === 0, 'un compte vendeur est créé malgré une erreur');
+  await field('Confirme ton code').fill('4827'); await shot('v02-code');
   await button('Créer mon compte').dblclick(); await at('/vendeur/spot');
+  const koffi = supabase.users.get('2250700000033');
+  check(supabase.users.size === 1 && koffi?.pin === '4827' && koffi.password !== '4827', `compte vendeur mal créé : ${JSON.stringify(koffi)}`);
 
   await button('Suivant').click(); await pause(300);
   check(await sees('Écris le nom de ton spot.'), 'un nom vide passe');
@@ -1051,17 +1083,20 @@ async function vendeur(viewport, label) {
     await button('Retour').click(); await at('/vendeur/gestion/compte');
     check((await button('Notifications').count()) === 1, 'les notifications restent non lues');
     await button('Aide et contact').click(); await at('/vendeur/gestion/aide');
-    await button('Écrire sur WhatsApp').click(); await pause(300);
-    check(await sees(/sera ajouté avant le lancement/), 'aucun message sans numéro de support');
+    await button('Appeler le support').click(); await pause(300);
+    check(await sees(/sera ajouté avant le lancement/), 'aucun message sans numéro d’appel');
     await button('Comment changer mes horaires ?').click(); await shot('v35-aide');
     await button('Retour').click(); await at('/vendeur/gestion/compte');
     await button('Conditions et confidentialité').click(); await at('/vendeur/gestion/conditions'); await shot('v36-conditions');
     await button('Retour').click(); await at('/vendeur/gestion/compte');
 
-    // Un client (sans compte) voit les changements ; ses gestes sont comptés.
+    // Un client voit les changements ; ses gestes sont comptés.
     supabase.db.vendorSpots[0].closed_until = '2026-11-26';
     await button('Se déconnecter').click(); await pause();
-    await button('Oui, me déconnecter').click(); await at('/profil'); await pause(1500);
+    await button('Oui, me déconnecter').click(); await at('/connexion'); await pause(1000);
+    await field('Ton prénom').fill('Mariam');
+    await field('Ton numéro WhatsApp').fill('0700000045'); await field('Confirme ton numéro WhatsApp').fill('0700000045');
+    await button('C’est parti').click(); await pause(1500);
     await go(`/spot/${spot.id}`);
     check((await sees('Merci pour ton avis !')) && (await sees('Fermé')), 'le client ne voit pas la réponse ou la fermeture');
     check((await sees('3,5')) && (await page.getByLabel('5 étoiles : 50 %').count()) === 1 && (await page.getByLabel('2 étoiles : 50 %').count()) === 1, 'la note ou la répartition des avis du vrai spot est fausse');
@@ -1072,11 +1107,16 @@ async function vendeur(viewport, label) {
     check(supabase.db.events.some((e) => e.kind === 'view'), 'la vue du client n’est pas comptée');
     supabase.db.vendorSpots[0].closed_until = null;
 
-    // Retour du vendeur : la vue apparaît dans ses chiffres.
+    // Retour du vendeur (le client a rendu le téléphone) : un code faux, puis le bon.
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('porchub.moi') || k.startsWith('sb-')).forEach((k) => localStorage.removeItem(k)));
     await go('/vendeur/compte?mode=connexion');
-    await field('Ton numéro de téléphone').fill('0700000033');
-    await field('Mot de passe').fill('motdepasse1');
-    await button('Se connecter').click(); await pause(1500);
+    await field('Ton numéro WhatsApp').fill('0700000033');
+    await field('Ton code à 4 chiffres').fill('0001');
+    await button('Me connecter').click(); await pause(1200);
+    check(await sees('Code incorrect. Encore 4 essais.'), 'un code vendeur faux est accepté ou mal expliqué');
+    await shot('v-connexion-code-faux');
+    await field('Ton code à 4 chiffres').fill('4827');
+    await button('Me connecter').click(); await pause(1500);
     await go('/vendeur/gestion');
     check(supabase.db.vendorSpots[0].owner === owner && (await page.getByLabel('Vues : 1 sur 7 jours').count()) === 1, 'les chiffres du vendeur ne bougent pas');
     await shot('v13-avec-vue');

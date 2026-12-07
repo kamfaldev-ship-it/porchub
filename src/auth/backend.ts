@@ -1,23 +1,44 @@
-/** Comptes : numéro + mot de passe, sans SMS pour l'instant. */
+/**
+ * Comptes par numéro, sans code envoyé (décision du 5 décembre 2026) :
+ *   - clients : prénom + numéro (saisi deux fois). Le compte est tenu par le secret de ce téléphone (secret.ts) :
+ *     la personne reste connectée, sans rien à retenir ;
+ *   - vendeurs et équipe : numéro + code à 4 chiffres, vérifié par la fonction « compte » (blocage après 5 erreurs) ;
+ *   - autre téléphone ou code oublié : code de récupération à 6 chiffres donné par l'équipe.
+ * Voir supabase/functions/compte et la migration 20261206000000_connexion_numero.sql.
+ */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { videoStore } from '@/lib/videoStore';
+import { deviceSecret } from './secret';
 
-export const MIN_PASSWORD = 8;
-export const MAX_PASSWORD = 72;
+/** `raison` dit quoi proposer : se connecter en vendeur, récupérer le compte, choisir un code… */
+export type Result = { ok: true } | { ok: false; message: string; raison?: Raison };
+export type Raison = 'vendeur' | 'autre-telephone' | 'bloque' | 'code-requis' | 'inconnu' | 'pas-de-code';
 
-export type Result = { ok: true } | { ok: false; message: string };
+/** Numéro à 10 chiffres. */
+export type AccountId = string;
 
 export type AuthBackend = {
-  /** `false` : mode test, rien n'est vérifié ni envoyé. */
+  /** `false` : mode test, rien ne part au serveur. */
   online: boolean;
-  signUp: (phone: string, password: string) => Promise<Result>;
-  signIn: (phone: string, password: string) => Promise<Result>;
+  /** Client : se connecte sur ce téléphone, ou crée le compte. */
+  client: (numero: AccountId, prenom: string) => Promise<Result>;
+  vendeurCreer: (numero: AccountId, prenom: string, code: string) => Promise<Result>;
+  vendeurConnexion: (numero: AccountId, code: string) => Promise<Result>;
+  /** Personne connectée : crée ou change son code à 4 chiffres. */
+  definirCode: (code: string) => Promise<Result>;
+  /** Le compte connecté a-t-il un code vendeur ? `null` : pas pu le savoir. */
+  aUnCode: () => Promise<boolean | null>;
+  /** Code de récupération donné par l'équipe ; `code` (4 chiffres) obligatoire pour un compte vendeur. */
+  recuperer: (numero: AccountId, recup: string, code?: string) => Promise<Result>;
+  /** Équipe : donne un code de récupération pour ce compte. */
+  codeRecuperation: (userId: string) => Promise<{ ok: true; code: string; expire: string } | { ok: false; message: string }>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<Result>;
   /** Prénom enregistré, ou `null` s'il n'a pas pu être lu. */
   loadName: () => Promise<string | null>;
   saveName: (name: string) => Promise<Result>;
   /** Prévient à chaque connexion ou déconnexion (numéro à 10 chiffres, ou `null`). */
-  watch: (listener: (phone: string | null) => void) => () => void;
+  watch: (listener: (id: AccountId | null) => void) => () => void;
 };
 
 /* En Côte d'Ivoire le 0 initial fait partie du numéro : +225 07… */
@@ -33,27 +54,38 @@ const GENERIC = 'Ça n’a pas marché. Réessaie dans un instant.';
 type Failure = { code?: string; status?: number; name?: string; message?: string };
 
 export function errorMessage(error: Failure) {
-  switch (error.code) {
-    case 'invalid_credentials':
-      return 'Numéro ou mot de passe incorrect.';
-    case 'user_already_exists':
-    case 'phone_exists':
-      return 'Un compte existe déjà avec ce numéro. Connecte-toi.';
-    case 'weak_password':
-      return 'Mot de passe trop faible. Choisis-en un plus long et moins évident.';
-    case 'over_request_rate_limit':
-    case 'over_sms_send_rate_limit':
-      return 'Trop d’essais. Attends quelques minutes.';
-    case 'signup_disabled':
-      return 'Les inscriptions sont fermées pour le moment.';
-    case 'phone_provider_disabled':
-      return 'La connexion par téléphone n’est pas activée dans Supabase.';
-    case 'phone_not_confirmed':
-      return 'La confirmation par SMS est encore activée dans Supabase.';
-  }
-  if (error.status === 429) return 'Trop d’essais. Attends quelques minutes.';
-  if (error.name === 'AuthRetryableFetchError' || /fetch|network/i.test(error.message ?? '')) return NETWORK;
+  if (error.status === 429 || /rate.?limit/i.test(error.code ?? '')) return 'Trop d’essais. Attends quelques minutes.';
+  if (error.code === 'phone_provider_disabled') return 'La connexion par numéro n’est pas activée dans Supabase.';
+  if (error.name === 'AuthRetryableFetchError' || error.name === 'FunctionsFetchError' || /fetch|network/i.test(error.message ?? '')) return NETWORK;
   return GENERIC;
+}
+
+/** Réponses de la fonction « compte ». */
+export function refusal(erreur: string, extra: { restants?: number; definitif?: boolean; jusqua?: string } = {}): Result {
+  const r = (message: string, raison?: Raison): Result => ({ ok: false, message, raison });
+  switch (erreur) {
+    case 'NUMERO_PRIS':
+      return r('Ce numéro a déjà un compte.');
+    case 'CODE_FAUX':
+      return r(extra.restants === 1 ? 'Code incorrect. Encore 1 essai avant une pause de 15 minutes.' : `Code incorrect. Encore ${extra.restants ?? 'quelques'} essais.`);
+    case 'BLOQUE':
+      return r(extra.definitif ? 'Trop d’erreurs : ce compte est bloqué. Écris-nous sur WhatsApp pour le débloquer.' : 'Trop d’erreurs. Réessaie dans 15 minutes, ou écris-nous sur WhatsApp.', 'bloque');
+    case 'NUMERO_INCONNU':
+      return r('Aucun compte avec ce numéro. Crée ton compte vendeur.', 'inconnu');
+    case 'PAS_DE_CODE':
+      return r('Ce numéro a un compte client, sans code vendeur. Connecte-toi d’abord en client, puis ouvre l’espace vendeur.', 'pas-de-code');
+    case 'CODE_SIMPLE':
+      return r('Ce code est trop facile à deviner (1234, 0000…). Choisis-en un autre.');
+    case 'CODE_REQUIS':
+      return r('C’est un compte vendeur : choisis aussi ton nouveau code à 4 chiffres.', 'code-requis');
+    case 'RECUP_FAUX':
+      return r('Code de récupération incorrect ou expiré. Demande-en un nouveau sur WhatsApp.');
+    case 'ADMIN_REFUSE':
+      return r('Réservé à l’équipe.');
+    case 'DONNEES':
+      return r('Vérifie ce que tu as tapé.');
+  }
+  return r(GENERIC);
 }
 
 const ok: Result = { ok: true };
@@ -70,20 +102,96 @@ const safely = async (work: () => Promise<Result>) => {
 
 export function supabaseBackend(client: SupabaseClient): AuthBackend {
   const userId = async () => (await client.auth.getSession()).data.session?.user.id;
+
+  /** Connexion Supabase avec le mot de passe du compte (secret du téléphone, ou mot rendu par la fonction). */
+  const connect = async (numero: string, password: string) => {
+    const { data, error } = await client.auth.signInWithPassword({ phone: toInternational(numero), password });
+    if (error && error.code !== 'invalid_credentials' && error.status !== 400) throw error;
+    return !!data.session;
+  };
+
+  /** Appel de la fonction « compte » ; une réponse refusée devient un message. */
+  type Reponse = { ok: true; [k: string]: unknown } | { ok: false; erreur: string; vendeur?: boolean; result: Result };
+  const call = async (body: Record<string, unknown>): Promise<Reponse> => {
+    const { data, error } = await client.functions.invoke('compte', { body });
+    if (!error) return data as Reponse;
+    const response = (error as { context?: Response }).context;
+    const payload = response && typeof response.json === 'function' ? await response.json().catch(() => null) : null;
+    if (!payload || typeof payload.erreur !== 'string') throw error;
+    return { ok: false, erreur: payload.erreur, vendeur: payload.vendeur === true, result: refusal(payload.erreur, payload) };
+  };
+
+  const saveName = async (name: string): Promise<Result> => {
+    const id = await userId();
+    if (!id) return fail({});
+    // `select` : sans lui, une écriture qui ne touche aucune ligne passerait pour une réussite.
+    const { data, error } = await client.from('profiles').update({ display_name: name }).eq('id', id).select('id');
+    if (error) return fail(error);
+    return data?.length ? ok : fail({});
+  };
+
   return {
     online: true,
-    signUp: (phone, password) =>
+    client: (numero, prenom) =>
       safely(async () => {
-        const { data, error } = await client.auth.signUp({ phone: toInternational(phone), password });
-        if (error) return fail(error);
-        // Sans session, Supabase attend un code SMS : la confirmation n'a pas été désactivée.
-        return data.session ? ok : fail({ code: 'phone_not_confirmed' });
+        const secret = await deviceSecret();
+        // Déjà un compte sur ce téléphone : on se reconnecte.
+        if (await connect(numero, secret)) {
+          await saveName(prenom);
+          return ok;
+        }
+        const r = await call({ action: 'client_creer', numero, prenom, secret });
+        if (!r.ok) {
+          if (r.erreur === 'NUMERO_PRIS') {
+            return r.vendeur
+              ? { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' }
+              : { ok: false, message: 'Ce numéro a déjà un compte, sur un autre téléphone.', raison: 'autre-telephone' };
+          }
+          return r.result;
+        }
+        return (await connect(numero, secret)) ? ok : fail({});
       }),
-    signIn: (phone, password) =>
+    vendeurCreer: (numero, prenom, code) =>
       safely(async () => {
-        const { error } = await client.auth.signInWithPassword({ phone: toInternational(phone), password });
-        return error ? fail(error) : ok;
+        const r = await call({ action: 'vendeur_creer', numero, prenom, code });
+        if (!r.ok) return r.result;
+        return (await connect(numero, String(r.mot))) ? ok : fail({});
       }),
+    vendeurConnexion: (numero, code) =>
+      safely(async () => {
+        const r = await call({ action: 'vendeur_connexion', numero, code });
+        if (!r.ok) return r.result;
+        return (await connect(numero, String(r.mot))) ? ok : fail({});
+      }),
+    definirCode: (code) =>
+      safely(async () => {
+        const r = await call({ action: 'definir_code', code });
+        return r.ok ? ok : r.result;
+      }),
+    async aUnCode() {
+      try {
+        const { data, error } = await client.rpc('a_un_code');
+        return error ? null : data === true;
+      } catch {
+        return null;
+      }
+    },
+    recuperer: (numero, recup, code) =>
+      safely(async () => {
+        const secret = await deviceSecret();
+        const r = await call({ action: 'recuperer', numero, recup, ...(code ? { code } : { secret }) });
+        if (!r.ok) return r.result;
+        return (await connect(numero, r.mot ? String(r.mot) : secret)) ? ok : fail({});
+      }),
+    async codeRecuperation(userId) {
+      try {
+        const r = await call({ action: 'admin_recuperation', utilisateur: userId });
+        if (!r.ok) return { ok: false, message: (r.result as { message: string }).message };
+        return { ok: true, code: String(r.code), expire: String(r.expire) };
+      } catch (error) {
+        return { ok: false, message: errorMessage(error as Failure) };
+      }
+    },
     async signOut() {
       // « local » : la déconnexion de ce téléphone marche aussi sans réseau.
       await client.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -93,11 +201,11 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
         // Les fichiers vidéo ne partent pas avec le compte : on les retire d'abord.
         const id = await userId();
         if (id) {
-          const bucket = client.storage.from('videos');
-          const { data } = await bucket.list(id);
-          if (data?.length) {
-            const removed = await bucket.remove(data.map((f) => `${id}/${f.name}`));
-            if (removed.error) return fail(removed.error);
+          const store = videoStore(client);
+          const names = await store.list(id);
+          if (names?.length) {
+            const removed = await store.remove(names.map((name) => `${id}/${name}`));
+            if (removed) return fail(removed as Failure);
           }
         }
         const { error } = await client.rpc('delete_my_account');
@@ -115,15 +223,7 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
         return null;
       }
     },
-    saveName: (name) =>
-      safely(async () => {
-        const id = await userId();
-        if (!id) return fail({});
-        // `select` : sans lui, une écriture qui ne touche aucune ligne passerait pour une réussite.
-        const { data, error } = await client.from('profiles').update({ display_name: name }).eq('id', id).select('id');
-        if (error) return fail(error);
-        return data?.length ? ok : fail({});
-      }),
+    saveName: (name) => safely(() => saveName(name)),
     watch(listener) {
       const { data } = client.auth.onAuthStateChange((_event, session) => {
         // Rien d'asynchrone ici : appeler Supabase depuis ce rappel peut le bloquer.
@@ -134,12 +234,46 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
   };
 }
 
-/** Mode test, quand Supabase n'est pas relié : tout reste sur le téléphone. */
+/** Mode test, quand Supabase n'est pas relié : tout reste sur le téléphone (codes vendeurs gardés en mémoire). */
+const localCodes = new Map<string, string>();
+let localSession: string | null = null;
+const badCode = (code: string) => !/^\d{4}$/.test(code);
+const easy = (code: string) => { const d = [...code].map(Number); const st = d.slice(1).map((x, i) => x - d[i]); return [0, 1, -1].some((v) => st.every((p) => p === v)); };
 export const localBackend: AuthBackend = {
   online: false,
-  signUp: async () => ok,
-  signIn: async () => ok,
-  signOut: async () => {},
+  client: async (numero) => {
+    if (localCodes.has(numero)) return { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' };
+    localSession = numero;
+    return ok;
+  },
+  vendeurCreer: async (numero, _prenom, code) => {
+    if (badCode(code)) return refusal('DONNEES');
+    if (easy(code)) return refusal('CODE_SIMPLE');
+    localCodes.set(numero, code);
+    localSession = numero;
+    return ok;
+  },
+  vendeurConnexion: async (numero, code) => {
+    // Mode test : un numéro jamais vu accepte n'importe quel code à 4 chiffres.
+    if (badCode(code) || (localCodes.has(numero) && localCodes.get(numero) !== code)) return refusal('CODE_FAUX', { restants: 4 });
+    localCodes.set(numero, code);
+    localSession = numero;
+    return ok;
+  },
+  definirCode: async (code) => {
+    if (badCode(code)) return refusal('DONNEES');
+    if (localSession) localCodes.set(localSession, code);
+    return ok;
+  },
+  aUnCode: async () => (localSession ? localCodes.has(localSession) : false),
+  recuperer: async (numero, recup, code) => {
+    if (!/^\d{6}$/.test(recup)) return refusal('RECUP_FAUX');
+    if (code) localCodes.set(numero, code);
+    localSession = numero;
+    return ok;
+  },
+  codeRecuperation: async () => ({ ok: true, code: '123456', expire: new Date(Date.now() + 864e5).toISOString() }),
+  signOut: async () => { localSession = null; },
   deleteAccount: async () => ok,
   loadName: async () => null,
   saveName: async () => ok,

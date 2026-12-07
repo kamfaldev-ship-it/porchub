@@ -9,7 +9,7 @@ export const FAKE_ENV = { EXPO_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${FAKE_POR
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 export function fakeSupabase() {
-  const users = new Map(); // numéro → { id, phone, password, name }
+  const users = new Map(); // numéro 225XXXXXXXXXX → { id, phone, name, password, pin?, recup?, fails? }
   let nextId = 1;
   // Données partagées entre les « téléphones » du robot.
   const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], events: [], videos: [], files: new Map(), admins: new Map(), adminLog: [], settings: ADMIN_DEFAULTS(), notices: [], suspended: new Map(), broken: new Set(), slow: new Set() };
@@ -30,7 +30,7 @@ export function fakeSupabase() {
     };
   };
   const exp = Math.floor(Date.parse('2027-01-01T00:00:00Z') / 1000);
-  const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', phone: u.phone, app_metadata: { provider: 'phone' }, user_metadata: {}, created_at: '2026-11-26T19:00:00Z' });
+  const publicUser = (u) => ({ id: u.id, aud: 'authenticated', role: 'authenticated', phone: u.phone ?? '', email: u.email ?? '', app_metadata: { provider: u.email ? 'email' : 'phone' }, user_metadata: {}, created_at: '2026-11-26T19:00:00Z' });
   const session = (u) => ({
     access_token: `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: u.id, role: 'authenticated', exp })}.signature`,
     token_type: 'bearer', expires_in: 3600 * 24 * 30, expires_at: exp, refresh_token: `r-${u.id}`, user: publicUser(u),
@@ -79,16 +79,79 @@ export function fakeSupabase() {
     if (url.pathname === '/storage/v1/object/videos' && req.method === 'DELETE') { body.prefixes.forEach((k) => db.files.delete(k)); return send(200, []); }
     const phone = body.phone?.replace('+', '');
 
-    if (url.pathname === '/auth/v1/signup') {
-      if (users.has(phone)) return refuse(422, 'user_already_exists');
-      const user = { id: `00000000-0000-0000-0000-${String(nextId++).padStart(12, '0')}`, phone, password: body.password, name: '', created_at: now(), last_sign_in_at: now() };
-      users.set(phone, user);
+    // Connexion par numéro (décision du 5 décembre 2026) : mot de passe Supabase = secret du téléphone (client)
+    // ou mot à usage unique rendu par la fonction « compte » après le code à 4 chiffres (vendeur, équipe).
+    if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
+      const user = users.get(phone);
+      if (!user || !user.password || user.password !== body.password) return refuse(400, 'invalid_credentials');
+      user.last_sign_in_at = now();
       return send(200, session(user));
     }
     if (url.pathname === '/auth/v1/token') {
-      const user = body.refresh_token ? [...users.values()].find((u) => `r-${u.id}` === body.refresh_token) : users.get(phone);
-      if (!user || (!body.refresh_token && user.password !== body.password)) return refuse(400, 'invalid_credentials');
+      const user = [...users.values()].find((u) => `r-${u.id}` === body.refresh_token);
+      if (!user) return refuse(400, 'invalid_grant');
       return send(200, session(user));
+    }
+    if (url.pathname === '/functions/v1/compte') {
+      const answer = (status, extra) => send(status, { ok: status === 200, ...extra });
+      const no = (status, erreur, extra = {}) => answer(status, { erreur, ...extra });
+      const tel = /^0\d{9}$/.test(body.numero ?? '') ? `225${body.numero}` : null;
+      const easy = (c) => { const d = [...c].map(Number); const st = d.slice(1).map((x, i) => x - d[i]); return [0, 1, -1].some((v) => st.every((p) => p === v)); };
+      const word = () => `mot-${nextId++}-${'x'.repeat(36)}`;
+      const who = caller(req);
+      switch (body.action) {
+        case 'client_creer': {
+          if (!tel || !body.prenom?.trim() || !/^[A-Za-z0-9_-]{32,128}$/.test(body.secret ?? '')) return no(400, 'DONNEES');
+          if (users.has(tel)) return no(409, 'NUMERO_PRIS', { vendeur: !!users.get(tel).pin });
+          users.set(tel, { id: uuid(), phone: tel, name: body.prenom.trim(), password: body.secret, created_at: now(), last_sign_in_at: now() });
+          return answer(200, {});
+        }
+        case 'vendeur_creer': {
+          if (!tel || !body.prenom?.trim() || !/^\d{4}$/.test(body.code ?? '')) return no(400, 'DONNEES');
+          if (easy(body.code)) return no(400, 'CODE_SIMPLE');
+          if (users.has(tel)) return no(409, 'NUMERO_PRIS');
+          const mot = word();
+          users.set(tel, { id: uuid(), phone: tel, name: body.prenom.trim(), password: mot, pin: body.code, created_at: now(), last_sign_in_at: now() });
+          return answer(200, { mot });
+        }
+        case 'vendeur_connexion': {
+          const user = tel && users.get(tel);
+          if (!user) return no(404, 'NUMERO_INCONNU');
+          if (!user.pin) return no(409, 'PAS_DE_CODE');
+          if ((user.fails ?? 0) >= 5) return no(423, 'BLOQUE', { jusqua: '2026-11-26T19:15:00Z', definitif: false });
+          if (user.pin !== body.code) { user.fails = (user.fails ?? 0) + 1; return user.fails >= 5 ? no(423, 'BLOQUE', { jusqua: '2026-11-26T19:15:00Z', definitif: false }) : no(401, 'CODE_FAUX', { restants: 5 - user.fails }); }
+          user.fails = 0;
+          user.password = word();
+          return answer(200, { mot: user.password });
+        }
+        case 'definir_code': {
+          if (!who) return no(401, 'CONNEXION');
+          if (easy(body.code ?? '')) return no(400, 'CODE_SIMPLE');
+          who.pin = body.code;
+          return answer(200, {});
+        }
+        case 'recuperer': {
+          const user = tel && users.get(tel);
+          if (!user || !user.recup || user.recup !== body.recup) return no(401, 'RECUP_FAUX');
+          if (user.pin || body.code !== undefined) {
+            if (!/^\d{4}$/.test(body.code ?? '')) return no(409, 'CODE_REQUIS');
+            user.pin = body.code; user.password = word(); user.recup = null; user.fails = 0;
+            return answer(200, { mot: user.password });
+          }
+          user.password = body.secret; user.recup = null;
+          return answer(200, {});
+        }
+        case 'admin_recuperation': {
+          const role = who && db.admins.get(who.id)?.role;
+          if (role !== 'admin' && role !== 'moderator') return no(403, 'ADMIN_REFUSE');
+          const user = [...users.values()].find((u) => u.id === body.utilisateur);
+          if (!user) return no(409, 'PAS_DE_NUMERO');
+          user.recup = '482913'; user.fails = 0;
+          db.adminLog.push({ id: uuid(), admin_id: who.id, action: 'code_recuperation', target: body.utilisateur, detail: 'valable 24 h', created_at: now() });
+          return answer(200, { code: user.recup, expire: '2026-11-27T19:00:00Z' });
+        }
+      }
+      return no(404, 'ACTION');
     }
     if (url.pathname === '/auth/v1/logout') return send(204);
     const me = caller(req);
@@ -119,6 +182,7 @@ export function fakeSupabase() {
     if (url.pathname === '/rest/v1/reports' && req.method === 'POST') { db.reports.push({ ...body, id: uuid(), status: 'open', created_at: now(), reporter_id: me?.id ?? null }); return send(201); }
     if (!me) return refuse(401, 'not_authenticated');
     if (url.pathname === '/auth/v1/user') return send(200, publicUser(me));
+    if (url.pathname === '/rest/v1/rpc/a_un_code') return send(200, !!me.pin);
     if (url.pathname.startsWith('/rest/v1/rpc/')) {
       const name = url.pathname.split('/').pop();
       if (adminRoute({ name, body, me, users, db, send, now, uuid }) !== false) return;
@@ -185,7 +249,7 @@ export function fakeSupabase() {
       return send(200, row.id);
     }
     if (url.pathname === '/rest/v1/rpc/delete_my_account') {
-      users.delete(me.phone);
+      for (const [k, v] of users) if (v === me) users.delete(k);
       db.reviews = db.reviews.filter((r) => r.user_id !== me.id);
       db.blocks = db.blocks.filter((b) => b.user_id !== me.id && b.blocked_id !== me.id);
       db.libraries.delete(me.id);

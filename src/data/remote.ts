@@ -8,6 +8,7 @@ import { DayHours, isSpotType, Spot } from './spots';
 import { MySpot, parseMySpot, SpotDraft, toPayload } from './vendor';
 import { LocalVideo, Media, parseVideo, VendorVideo } from './videos';
 import { readVideo } from '@/lib/readVideo';
+import { videoStore } from '@/lib/videoStore';
 
 export type ReviewDraft = Omit<MyReview, 'owner' | 'updatedAt'>;
 
@@ -108,6 +109,7 @@ export function dataMessage(error: Failure) {
   if (/VIDEO_INVALIDE|mime type|maximum allowed size|Payload too large/i.test(error.message ?? '')) return 'Cette vidéo a été refusée par le serveur : trop longue, trop lourde ou format non accepté.';
   if (/Bucket not found/i.test(error.message ?? '')) return 'Cette partie n’est pas encore activée sur le serveur.';
   if (/Vidéo introuvable/.test(error.message ?? '')) return 'Cette vidéo n’est plus là.';
+  if (/NUMERO_A_VERIFIER/.test(error.message ?? '')) return 'Pour inscrire ton spot, connecte-toi avec ton numéro WhatsApp : déconnecte-toi, puis « Connexion vendeur ».';
   if (/SPOT_INVALIDE/.test(error.message ?? '')) return 'Une information a été refusée par le serveur. Vérifie ta saisie.';
   if (/fetch|network/i.test(error.message ?? '')) return 'Pas de réponse du serveur. Vérifie ta connexion et réessaie.';
   return 'Ça n’a pas marché. Réessaie dans un instant.';
@@ -145,24 +147,20 @@ export function supabaseRemote(client: SupabaseClient): Remote {
       const { data, error } = await client.rpc('spot_closures');
       return new Map<string, string>(error || !Array.isArray(data) ? [] : data.map((c: any) => [c.spot_id, c.closed_until]));
     });
-  const BUCKET = 'videos';
+  const store = videoStore(client);
   /** Une adresse par fichier, valable deux heures ; les fichiers illisibles sont ignorés. */
-  const signed = async (paths: string[]) => {
-    if (!paths.length) return new Map<string, string>();
-    const { data } = await client.storage.from(BUCKET).createSignedUrls(paths, 7200);
-    return new Map((data ?? []).filter((d) => d.signedUrl && !d.error).map((d) => [d.path ?? '', d.signedUrl]));
-  };
+  const signed = (paths: string[]) => store.sign(paths);
   const listVideos = async () => {
     const { data, error } = await client.rpc('vendor_videos');
     return error || !Array.isArray(data) ? undefined : data.map(parseVideo).filter((v): v is VendorVideo => !!v);
   };
   /** Les fichiers sans fiche (envoi interrompu) compteraient dans la limite du dossier. */
   const removeOrphans = async (uid: string) => {
-    const [files, known] = await Promise.all([client.storage.from(BUCKET).list(uid), listVideos()]);
-    if (!known || !files.data) return;
+    const [files, known] = await Promise.all([store.list(uid), listVideos()]);
+    if (!known || !files) return;
     const keep = new Set(known.map((v) => v.path));
-    const orphans = files.data.map((f) => `${uid}/${f.name}`).filter((path) => !keep.has(path));
-    if (orphans.length) await client.storage.from(BUCKET).remove(orphans);
+    const orphans = files.map((name) => `${uid}/${name}`).filter((path) => !keep.has(path));
+    if (orphans.length) await store.remove(orphans);
   };
   return {
     online: true,
@@ -298,11 +296,12 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         if (!uid) return fail({});
         await removeOrphans(uid);
         const path = `${uid}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${video.mime === 'video/quicktime' ? 'mov' : 'mp4'}`;
-        const sent = await client.storage.from(BUCKET).upload(path, await readVideo(video.uri), { contentType: video.mime, upsert: false });
-        if (sent.error) return fail(sent.error);
-        const { data, error } = await client.rpc('vendor_add_video', { p_path: path, p_caption: caption, p_duration: seconds });
+        const bytes = await readVideo(video.uri);
+        const sent = await store.upload(path, bytes, video.mime);
+        if (sent) return fail(sent as any);
+        const { data, error } = await client.rpc('vendor_add_video', { p_path: path, p_caption: caption, p_duration: seconds, p_size: bytes.byteLength });
         if (!error) return { ok: true as const, id: String(data) };
-        await client.storage.from(BUCKET).remove([path]);
+        await store.remove([path]);
         return fail(error);
       }),
     orderVideos: (ids) => call('vendor_order_videos', { p_ids: ids }),
@@ -311,7 +310,7 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         const { data, error } = await client.rpc('vendor_delete_video', { p_id: id });
         if (error) return fail(error);
         // La fiche est retirée ; un fichier resté en place sera nettoyé au prochain envoi.
-        await client.storage.from(BUCKET).remove([String(data)]);
+        await store.remove([String(data)]);
         return ok;
       }),
     notices: () =>

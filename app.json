@@ -72,6 +72,18 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "kamfal",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/7b92fc61-cc7d-4f23-bdcb-d8058dcb97cf"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "7b92fc61-cc7d-4f23-bdcb-d8058dcb97cf"
+      }
     }
   }
 }

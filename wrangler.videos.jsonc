@@ -1,0 +1,11 @@
+// Worker des vidéos (R2). Publié par `npm run deploy:videos`. Secret : VIDEO_SIGNING_KEY (wrangler secret put).
+// SUPABASE_KEY est la clé PUBLIABLE (déjà dans l'application) : jamais une clé secrète ici.
+{
+  "name": "porchub-videos",
+  "main": "workers/videos/index.js",
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "porchub-videos" }],
+  "vars": { "SUPABASE_URL": "https://gljlqmjtzhpegqmoqzpj.supabase.co", "SUPABASE_KEY": "sb_publishable_9W4Y2WVL5QsHI9m08_IlVg_x4FF1OFm" }
+}

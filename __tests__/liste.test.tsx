@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { SPOTS } from '@/data/spots';
+import { COMMUNES } from '@/state/preferences';
 
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), getCurrentPositionAsync: jest.fn(), Accuracy: { Balanced: 3 } }));
 jest.mock('@react-native-community/slider', () => {
@@ -84,8 +85,10 @@ test('10 : distance, interrupteurs, communes dépliées et réinitialisation', a
   expect(screen.getByText('Toutes distances')).toBeTruthy();
   await fireEvent(screen.getByRole('switch', { name: 'Ouvert maintenant' }), 'valueChange', true);
   await fireEvent(screen.getByRole('switch', { name: 'Ferme tard' }), 'valueChange', true);
-  await press('+ 5 autres');
+  // Cinq communes sont montrées d'abord ; les 8 autres (sur les 13 d'Abidjan) se déplient.
+  await press(`+ ${COMMUNES.length - 5} autres`);
   await press('Attécoubé');
+  await press('Songon');
   await press('Réinitialiser');
   expect(screen.getByRole('button', { name: `Voir ${SPOTS.length} spots` })).toBeTruthy();
 });

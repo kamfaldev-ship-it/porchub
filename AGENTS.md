@@ -57,3 +57,23 @@ See `README.md` for commands and `JOURNAL.md` for the dated log of decisions, pa
   - Beware: `on conflict do nothing` does **not** skip CHECK constraints.
 - **Tests never touch the real Supabase project.** Jest uses local data, `npm run db` uses PGlite, `npm run e2e` uses `e2e/fake-supabase.mjs` + `e2e/fake-admin.mjs`. Never use a `--dev` export for the robot.
 - **Deploys** are static-asset Cloudflare Workers (`wrangler.admin.jsonc`, `wrangler.legal.jsonc`). The admin deploy script refuses any secret key or the robot's fake server address in the bundle.
+- **Compte obligatoire** (décision du 5 décembre 2026) : sans session, `src/auth/LoginGate.tsx` renvoie tout vers `/connexion` (pages ouvertes : `/`, `/connexion`, `/recuperation`, `/conditions`, `/confidentialite` ; `/vendeur*` et `/admin*` ont leur propre connexion). Après la connexion, retour à la page demandée (`?suite=`), sauf l'accueil (la présentation passe avant la première fois).
+- **Connexion par numéro, sans code envoyé** (fonction Edge `compte`, logique pure et testée dans `supabase/functions/compte/logique.ts`, entrée Deno `index.ts`, déployée avec `--no-verify-jwt`, secret `COMPTE_POIVRE` ≥ 32 caractères). Comptes Supabase « téléphone + mot de passe », mais personne ne tape de mot de passe :
+  - client : prénom + numéro saisi deux fois. Mot de passe = secret aléatoire du téléphone (`src/auth/secret.ts`, AsyncStorage `porchub.secret-telephone`, `expo-crypto`). Même téléphone → reconnecté ; autre téléphone → refusé (`autre-telephone`) → code de récupération ;
+  - vendeur et équipe : numéro + **code à 4 chiffres** (refus de 0000, 1234, 9876…). Le code n'est **jamais** le mot de passe : la fonction le vérifie (PBKDF2 100 000 tours, sel + poivre, table `codes_pin`), bloque 15 min après 5 erreurs et définitivement après 10, puis remplace le mot de passe Supabase par un mot aléatoire rendu à l'app ;
+  - récupération : l'équipe donne un code à 6 chiffres (admin › utilisateur › « Donner un code de récupération », ou `supabase/code-recuperation.sql`), 24 h, 5 essais, usage unique ; seul un admin peut en donner un pour un membre de l'équipe.
+  - Tables `codes_pin`, `connexion_essais`, `codes_recuperation` : lisibles par personne (rôle service seulement). Robot : faux serveur `e2e/fake-supabase.mjs` (`/functions/v1/compte`, `grant_type=password`), code de récupération toujours `482913`, codes des comptes admin `2580`.
+  - `profiles.phone_verified` / `mark_phone_verified()` et l'interrupteur `server_flags.verif_numero` restent pour la future vérification WhatsApp ; l'interrupteur doit rester éteint d'ici là. La fonction `send-sms` reste débranchée.
+
+## Vidéos : Cloudflare R2 (depuis le 7 décembre 2026)
+- Les fichiers vidéo sont dans le bucket R2 privé `porchub-videos`, servi par le Worker `porchub-videos` (`workers/videos/index.js`, config `wrangler.videos.jsonc`, `npm run deploy:videos`). Adresse : `EXPO_PUBLIC_VIDEOS_URL` (publique).
+- L'app et l'admin passent par `src/lib/videoStore.ts` : avec l'adresse, c'est le Worker ; sans, le stockage Supabase des essais (tests Jest et robot).
+- Le Worker reconnaît la personne avec sa session Supabase (jamais de clé secrète dans l'app), applique les règles de la base (`can_upload_video`, `video_is_public`, `video_equipe`), et signe les adresses de lecture (HMAC, 2 h, secret `VIDEO_SIGNING_KEY` dans Cloudflare, copie `~/.config/porchub/video-signing.key`).
+- Base : interrupteur `server_flags.videos_r2` (allumé sur le vrai projet), colonnes `spot_videos.r2` et `size`. Une vidéo `r2 = false` dépend encore de `storage.objects`.
+- Piège : un Worker redéployé garde son secret ; `wrangler secret put` seulement si on le change (toutes les adresses signées en cours deviennent invalides).
+
+## Mises à jour sans Apple (EAS Update) et soumission iOS
+- Projet EAS `@kamfal/porchub` (`app.json` : `owner`, `extra.eas.projectId`, `updates.url`, `runtimeVersion.policy = appVersion`). Canaux dans `eas.json`.
+- `npx eas-cli update --channel production --message "…"` ne livre que du JavaScript. Un changement natif (bibliothèque, permission, plugin) = nouveau build **et** nouvelle `version` dans `app.json` (sinon l'ancien build recevrait du JavaScript incompatible).
+- Après toute commande `eas` qui modifie `app.json`, relire le diff : `update:configure` y a déjà dupliqué les permissions Android.
+- Comptes de démo des stores : `store/comptes-demo.md` (privé). Ne jamais mettre de code ou de numéro réel dans `JOURNAL.md`, `README.md` ni ce fichier.

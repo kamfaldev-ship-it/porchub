@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { auth } from '@/auth';
 import { isServerId } from '@/data/remote';
 import { server } from '@/data/server';
-import { deleteAccount, favoriteCount, fullPhone, initials, MAX_NAME, myName, myReviews, rename, signOut, unblock } from '@/data/me';
+import { accountLabel, deleteAccount, favoriteCount, initials, MAX_NAME, myName, myReviews, rename, signOut, unblock } from '@/data/me';
 import { goTo, openTab } from '@/nav';
 import { useMe } from '@/state/me';
 import { PREVIEW } from '@/states/preview';
@@ -14,11 +14,10 @@ import { AlertsRow } from '@/ui/AlertsRow';
 import { Btn } from '@/ui/Btn';
 import { Icon, IconName } from '@/ui/Icon';
 import { Loading } from '@/ui/Loading';
-import { Mascot } from '@/ui/Mascot';
 import { NameForm } from '@/ui/NameForm';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead, sheetText } from '@/ui/SheetHead';
-import { Tabbar } from '@/ui/Tabbar';
+import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { colors, fonts } from '@/ui/theme';
 
 export default function Profil() {
@@ -30,6 +29,7 @@ type Panel = 'nom' | 'bloques' | 'suppression' | null;
 /** 18 · Profil et paramètres */
 function Parametres() {
   const { me, apply } = useMe();
+  const space = useTabbarSpace();
   const { commune } = usePreferences();
   const [panel, setPanel] = useState<Panel>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
@@ -38,7 +38,7 @@ function Parametres() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.root}>
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: space }]}>
         <Text accessibilityRole="header" style={styles.title}>Profil</Text>
 
         {me.session ? (
@@ -48,19 +48,13 @@ function Parametres() {
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{name || 'Ton prénom'}</Text>
-              <Text style={styles.muted}>{fullPhone(me.session)}</Text>
+              <Text style={styles.muted}>{accountLabel(me.session)}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Modifier mon nom" onPress={() => setPanel('nom')} style={styles.pencil}>
               <Icon name="pencil" size={18} />
             </Pressable>
           </View>
-        ) : (
-          <View style={[styles.card, { alignItems: 'center', gap: 10 }]}>
-            <Mascot mood="clin" size={90} />
-            <Text style={styles.invite}>Connecte-toi pour publier des avis. La carte et les favoris marchent sans compte.</Text>
-            <Btn label="Se connecter" block onPress={() => router.push('/connexion')} />
-          </View>
-        )}
+        ) : null /* sans compte, LoginGate renvoie déjà vers la connexion */}
 
         <View style={styles.stats}>
           {me.session && <Stat value={myReviews(me).length} label="avis" onPress={() => router.push('/mes-avis')} />}
@@ -96,7 +90,7 @@ function Parametres() {
               }
               apply(signOut);
               await auth().signOut();
-              router.push('/connexion');
+              router.replace('/connexion');
             }} style={[styles.row, styles.line]}>
               <Icon name="logout" color={colors.rougeFonce} />
               <Text style={[styles.rowLabel, styles.danger]}>Se déconnecter</Text>
@@ -234,7 +228,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: fonts.display, fontSize: 22, color: colors.brun },
   muted: { fontFamily: fonts.textSemi, fontSize: 13, color: colors.taupe },
   pencil: { width: 44, height: 44, borderRadius: 99, borderWidth: 2, borderColor: colors.sable, alignItems: 'center', justifyContent: 'center' },
-  invite: { fontFamily: fonts.textSemi, fontSize: 15, lineHeight: 22, color: colors.brunDoux, textAlign: 'center' },
   stats: { flexDirection: 'row', gap: 10 },
   stat: { flex: 1, alignItems: 'center', padding: 14, borderRadius: 22 },
   statValue: { fontFamily: fonts.display, fontSize: 28, color: colors.brun },

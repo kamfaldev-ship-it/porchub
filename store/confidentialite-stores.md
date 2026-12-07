@@ -1,6 +1,6 @@
 # PorcHub · Réponses aux questionnaires de confidentialité des stores
 
-Ces réponses correspondent au code actuel (3 décembre 2026). Si une fonction change (publicité, statistiques, notifications push, connexion par SMS…), il faut les revoir.
+Ces réponses correspondent au code actuel (5 décembre 2026 : compte obligatoire, connexion par numéro sans code envoyé, plus d'e-mail). Supabase et Cloudflare agissent pour notre compte : pour Apple et Google, ce n'est ni du « suivi » ni un « partage » de données. Si une fonction change (publicité, statistiques, notifications push, connexion par SMS…), il faut les revoir.
 
 ## Liens à donner
 
@@ -22,7 +22,7 @@ Ces réponses correspondent au code actuel (3 décembre 2026). Si une fonction c
 
 | Catégorie Apple | Type | Liée à l'utilisateur | Suivi | Finalité |
 |---|---|---|---|---|
-| Contact Info | Phone Number | Oui | Non | App Functionality |
+| Contact Info | Phone Number (tous les comptes) | Oui | Non | App Functionality |
 | Contact Info | Name (prénom affiché) | Oui | Non | App Functionality |
 | User Content | Photos or Videos (vendeurs) | Oui | Non | App Functionality |
 | User Content | Other User Content (avis, réponses, signalements) | Oui | Non | App Functionality |
@@ -46,9 +46,9 @@ Ces réponses correspondent au code actuel (3 décembre 2026). Si une fonction c
 
 | Catégorie Google | Type | Collectée | Facultative | Finalité |
 |---|---|---|---|---|
-| Informations personnelles | Nom | Oui | Oui | Fonctionnement de l'appli, Gestion du compte |
-| Informations personnelles | Numéro de téléphone | Oui | Oui (compte facultatif) | Gestion du compte |
-| Informations personnelles | ID utilisateur | Oui | Oui | Gestion du compte |
+| Informations personnelles | Nom | Oui | Non | Fonctionnement de l'appli, Gestion du compte |
+| Informations personnelles | Numéro de téléphone | Oui | Non (compte obligatoire) | Gestion du compte |
+| Informations personnelles | ID utilisateur | Oui | Non | Gestion du compte |
 | Position | Position exacte (établissement du vendeur) | Oui | Oui | Fonctionnement de l'appli |
 | Photos et vidéos | Vidéos (vendeurs) | Oui | Oui | Fonctionnement de l'appli |
 | Activité dans l'appli | Autre contenu généré par l'utilisateur (avis, réponses) | Oui | Oui | Fonctionnement de l'appli |
@@ -65,10 +65,11 @@ Rien d'éphémère à déclarer. Aucune donnée financière, de santé, de conta
 
 ## Note pour la vérification Apple (App Review Notes)
 
-> PorcHub lists pork restaurants in Abidjan. Browsing needs no account. Reviews and vendor sign-up need an account (phone number + password, no SMS in this version).
+> PorcHub lists pork restaurants in Abidjan. An account is required: customers only type their first name and their phone number twice (no password, no code: the account is tied to the device and stays signed in); vendors also choose a 4-digit PIN.
+> ⚠ Guideline 5.1.1(v) : Apple refuse souvent une app qui exige un compte pour consulter un contenu public. Si la revue bloque, rouvrir la consultation sans compte (`isPublicPath` dans `src/auth/LoginGate.tsx`) et mettre à jour cette note.
 > User-generated content safeguards (Guideline 1.2): Terms with zero tolerance for objectionable content (shown at sign-up and in Profile), report button on every review and venue, block user, every venue and video is approved by our team before publication, reports handled within 24 hours.
 > Account deletion: Profile › « Supprimer mon compte ».
-> Demo accounts: customer 0700000101 and vendor 0700000102 (passwords given in the Sign-in information fields). No SMS code is needed.
+> Demo accounts: customer — type any first name and 0700000101 twice. Vendor — tap « Tu tiens un spot ? Espace vendeur », « Déjà un compte vendeur ? Me connecter », number 0700000102 and the 4-digit PIN given in the Sign-in information fields (à créer avant l'envoi, sans le mettre dans ce fichier).
 
 ## Encore à faire côté légal
 

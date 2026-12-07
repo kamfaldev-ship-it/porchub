@@ -48,7 +48,7 @@ test('les spots du serveur remplacent ceux intégrés et sont gardés pour plus 
 
 test('fiche : les vrais avis s’affichent avant les exemples, qui sont signalés comme tels', async () => {
   online();
-  await start('/spot/tantie-awa', { session: null });
+  await start('/spot/tantie-awa');
   expect(sees('Vrai avis en ligne')).toBe(true);
   expect(screen.getAllByText(/avis d’exemple/)).toHaveLength(3);
 });
@@ -73,6 +73,7 @@ test('avis refusé par le serveur : message, texte conservé, rien enregistré ;
   await press('Publier mon avis');
   await wait();
   expect(screen).toHavePathname('/spot/tantie-awa/merci');
+  expect(screen.getByTestId('confettis')).toBeTruthy();
   expect(sees(/Mode test/)).toBe(false);
   expect(spies.saveReview).toHaveBeenLastCalledWith(expect.objectContaining({ spotId: 'tantie-awa', stars: 5, text: 'Mon texte' }), 'Cocody');
 });
@@ -115,11 +116,10 @@ test('favoris : rien n’est envoyé tant que ceux du compte n’ont pas été l
   expect(spies.saveLibrary).not.toHaveBeenCalled();
 });
 
-test('sans compte, rien n’est demandé ni envoyé pour le compte', async () => {
+test('sans compte, la fiche renvoie à la connexion et rien n’est demandé ni envoyé', async () => {
   const spies = online();
   await start('/spot/tantie-awa', { session: null });
-  await press('Ajouter aux favoris');
-  await press('À tester', 'checkbox');
+  expect(screen).toHavePathname('/connexion');
   await wait(1000);
   for (const name of ['saveLibrary', 'library', 'myReviews', 'blocks']) expect(spies[name]).not.toHaveBeenCalled();
 });
@@ -127,7 +127,7 @@ test('sans compte, rien n’est demandé ni envoyé pour le compte', async () =>
 test('signalement envoyé avec l’avis visé ; un refus s’affiche', async () => {
   const spies = online();
   spies.report.mockResolvedValueOnce({ ok: false, message: 'Trop de signalements envoyés. Réessaie plus tard.' });
-  await start('/spot/tantie-awa', { session: null });
+  await start('/spot/tantie-awa');
   await press('Signaler ou bloquer Zoé');
   await press('Signaler cet avis');
   await press('Faux avis');

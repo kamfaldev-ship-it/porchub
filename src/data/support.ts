@@ -1,4 +1,4 @@
 import { LEGAL } from './legal';
 
-/** Contact du support : à remplir avant le lancement. `null` : pas encore de numéro (aucun numéro inventé). */
-export const SUPPORT: { whatsapp: string | null; phone: string | null; email: string } = { whatsapp: null, phone: null, email: LEGAL.email };
+/** Contact du support. `null` : pas de numéro (aucun numéro inventé). Format international, avec le 0 qui fait partie du numéro ivoirien. */
+export const SUPPORT: { whatsapp: string | null; phone: string | null; email: string } = { whatsapp: '+2250767568549', phone: null, email: LEGAL.email };
