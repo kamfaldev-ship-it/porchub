@@ -9,7 +9,7 @@ export const LEGAL = {
   editors: 'Falikou Kamagaté et Marc Assaré',
   place: 'Abidjan, Côte d’Ivoire',
   email: 'kamfal.dev@gmail.com',
-  updated: '3 décembre 2026',
+  updated: '7 décembre 2026',
   site: 'https://porchub-legal.kamfal.workers.dev',
 };
 
@@ -75,7 +75,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Si tu es vendeur',
-    body: 'Les informations de ton établissement (nom, adresse, position sur la carte, horaires, prix, plats, vidéos et le numéro « pour les clients ») sont publiques une fois validées. Les vues, appels, itinéraires et favoris de ton établissement sont comptés de façon anonyme, sans savoir qui les a faits.',
+    body: 'Les informations de ton établissement (nom, adresse, position sur la carte, horaires, prix, plats, vidéos et le numéro « pour les clients ») sont publiques une fois validées. Les offres du jour que tu publies (titre, montant, durée) sont publiques. Les vues, appels, itinéraires et favoris de ton établissement sont comptés de façon anonyme, sans savoir qui les a faits.',
   },
   {
     heading: 'Ta position',
@@ -87,7 +87,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Notifications',
-    body: 'Les alertes sont créées sur ton téléphone. Nous ne recevons aucun identifiant de notification. Tu peux les couper dans le profil ou dans les réglages du téléphone.',
+    body: 'Si tu actives les alertes dans le profil, nous enregistrons un jeton propre à ton téléphone (fourni par Apple ou Google), ta commune et, si tu choisis « Mes favoris », la liste de tes spots favoris. Ils servent uniquement à t’envoyer les alertes demandées : nouveau spot dans ta commune, nouvelle vidéo ou offre d’un spot favori, réponse à ton avis. Le jeton est relié à ton compte. Pour livrer les alertes, il est transmis au service de notifications d’Expo, qui agit pour notre compte, puis à Apple ou Google. Tu peux les couper dans le profil (le jeton est alors effacé) ou dans les réglages du téléphone. Il est aussi effacé à la suppression de ton compte.',
   },
   {
     heading: 'Pas de publicité, pas de revente',
@@ -95,7 +95,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Où sont tes données',
-    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes, vidéos), Cloudflare (site et fichiers), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
+    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes), Cloudflare (site, vidéos et fichiers), Expo (envoi des notifications), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
   },
   {
     heading: 'Combien de temps',

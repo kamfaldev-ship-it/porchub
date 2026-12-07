@@ -1,6 +1,6 @@
 # PorcHub · Réponses aux questionnaires de confidentialité des stores
 
-Ces réponses correspondent au code actuel (5 décembre 2026 : compte obligatoire, connexion par numéro sans code envoyé, plus d'e-mail). Supabase et Cloudflare agissent pour notre compte : pour Apple et Google, ce n'est ni du « suivi » ni un « partage » de données. Si une fonction change (publicité, statistiques, notifications push, connexion par SMS…), il faut les revoir.
+Ces réponses correspondent au code actuel (5 décembre 2026 : compte obligatoire, connexion par numéro sans code envoyé, plus d'e-mail). Supabase et Cloudflare agissent pour notre compte : pour Apple et Google, ce n'est ni du « suivi » ni un « partage » de données. Mise à jour du 7 décembre 2026 : les notifications push sont ajoutées (jeton d'appareil + commune + favoris, transmis à Expo). Si une fonction change (publicité, statistiques, connexion par SMS…), il faut les revoir.
 
 ## Liens à donner
 
@@ -27,6 +27,7 @@ Ces réponses correspondent au code actuel (5 décembre 2026 : compte obligatoir
 | User Content | Photos or Videos (vendeurs) | Oui | Non | App Functionality |
 | User Content | Other User Content (avis, réponses, signalements) | Oui | Non | App Functionality |
 | Identifiers | User ID | Oui | Non | App Functionality |
+| Identifiers | Device ID (jeton de notification push, commune, favoris) | Oui | Non | App Functionality |
 | Location | Precise Location (position de l'établissement, vendeurs seulement) | Oui | Non | App Functionality |
 | Usage Data | Product Interaction (compteurs anonymes vues/appels/itinéraires/favoris par établissement) | **Non** | Non | App Functionality |
 
