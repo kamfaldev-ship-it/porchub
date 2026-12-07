@@ -18,13 +18,13 @@ async function deviceToken(): Promise<string | null> {
 }
 
 /** `true` : ce téléphone recevra les notifications même application fermée. À appeler une fois l'autorisation accordée. */
-export async function registerPush(): Promise<boolean> {
+export async function registerPush(options: { commune?: string; favs?: boolean } = {}): Promise<boolean> {
   const client = getClient();
   if (!client) return false;
   const token = await deviceToken();
   if (!token) return false;
   try {
-    const { error } = await client.rpc('register_push_token', { p_token: token, p_platform: Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : '' });
+    const { error } = await client.rpc('register_push_token', { p_token: token, p_platform: Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : '', p_commune: options.commune ?? '', p_favs: options.favs ?? true });
     return !error;
   } catch {
     return false;

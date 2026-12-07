@@ -1041,3 +1041,50 @@ test('push : chaque événement met une notification en file pour la bonne perso
   await db.exec(`update public.spot_videos set status = 'approved' where id = '${video}'`);
   assert.equal((await outbox()).length, 0);
 });
+
+test('push clients : nouveau spot dans ma commune, nouvelle vidéo et suspension d’un favori, réglage favoris', async () => {
+  const { db, as } = await database();
+  const TA = 'ExponentPushToken[vendeurvendeurvendeur]';
+  const TB = 'ExponentPushToken[clientclientclientcli]';
+  const TC = 'ExponentPushToken[autreautreautreautre1]';
+  const outbox = async () => (await db.query('select user_id, title, body from public.push_outbox order by id')).rows;
+  const commune = (await db.query(`select commune from public.spots where id = '${AWA}'`)).rows[0].commune;
+  await db.exec(`update public.spots set owner_id = '${A}', is_test = false, published = false, published_at = null where id = '${AWA}'`);
+  await as('authenticated', A, `select public.register_push_token('${TA}', 'ios', '${commune}', true)`);
+  await as('authenticated', B, `select public.register_push_token('${TB}', 'ios', '${commune}', true)`);
+  await db.exec(`insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000c0') on conflict do nothing`);
+  const C = '00000000-0000-0000-0000-0000000000c0';
+  await as('authenticated', C, `select public.register_push_token('${TC}', 'android', 'Yopougon-ailleurs', true)`);
+
+  // Première mise en ligne : seuls les téléphones de la commune (pas le vendeur) reçoivent « nouveau spot ».
+  await db.exec(`update public.spots set published = true where id = '${AWA}'`);
+  let rows = await outbox();
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title]), [[A, 'Ton spot est en ligne'], [B, `Nouveau spot à ${commune}`]]);
+  await db.exec('delete from public.push_outbox');
+
+  // Remise en ligne plus tard : pas de nouvelle annonce aux clients.
+  await db.exec(`update public.spots set published = false where id = '${AWA}'; update public.spots set published = true where id = '${AWA}'`);
+  assert.deepEqual((await outbox()).map((r) => r.user_id), [A]);
+  await db.exec('delete from public.push_outbox');
+
+  // C met le spot en favori ; B non.
+  await db.exec(`insert into public.libraries (user_id, lists) values ('${C}', '[{"id":"preferes","name":"Mes préférés","spotIds":["${AWA}"]}]')`);
+  const { rows: [{ id: video }] } = await db.query(`insert into public.spot_videos (spot_id, owner_id, path, caption, duration) values ('${AWA}', '${A}', '${A}/v1.mp4', 'Porc du jour', 10) returning id`);
+  await db.exec(`update public.spot_videos set status = 'approved' where id = '${video}'`);
+  rows = await outbox();
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title]), [[A, 'Ta vidéo est publiée'], [C, 'Nouvelle vidéo chez ' + (await db.query(`select name from public.spots where id='${AWA}'`)).rows[0].name]]);
+  await db.exec('delete from public.push_outbox');
+
+  // Réglage « favoris » coupé : plus de nouveautés ni d'alerte de suspension pour C.
+  await as('authenticated', C, `select public.register_push_token('${TC}', 'android', 'Yopougon-ailleurs', false)`);
+  await db.exec(`update public.spot_videos set status = 'refused' where id = '${video}'; update public.spot_videos set status = 'approved' where id = '${video}'`);
+  assert.ok((await outbox()).every((r) => r.user_id !== C));
+  await db.exec('delete from public.push_outbox');
+  await as('authenticated', C, `select public.register_push_token('${TC}', 'android', 'Yopougon-ailleurs', true)`);
+
+  // Favori suspendu → C est prévenu.
+  await db.exec(`update public.spots set published = false, suspended_at = now(), refusal = 'Suspendu' where id = '${AWA}'`);
+  rows = await outbox();
+  assert.ok(rows.some((r) => r.user_id === C && r.title === 'Un de tes favoris est indisponible'));
+  assert.ok(rows.every((r) => r.user_id !== B)); // B n'a pas ce spot en favori
+});

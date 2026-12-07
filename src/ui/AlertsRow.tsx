@@ -9,7 +9,7 @@ import { Toggle } from './Toggle';
 
 export function AlertsRow({ style }: { style?: ViewStyle }) {
   const { me } = useMe();
-  const { supported, on, busy, push, problem, setOn, sendTest } = useAlerts();
+  const { supported, on, busy, push, favs, setFavs, problem, setOn, sendTest } = useAlerts();
   const hint = !supported ? 'Indisponible sur cet appareil.' : !me.session ? 'Connecte-toi pour recevoir des alertes.' : on && push ? 'Alertes même quand l’application est fermée.' : 'Alertes seulement tant que l’application est ouverte.';
 
   return (
@@ -27,6 +27,15 @@ export function AlertsRow({ style }: { style?: ViewStyle }) {
           </Pressable>
         )}
       </View>
+      {on && push && (
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.label}>Mes favoris</Text>
+            <Text style={styles.hint}>Nouvelles vidéos, ou spot indisponible.</Text>
+          </View>
+          <Toggle label="Alertes de mes favoris" value={favs} onChange={(next) => void setFavs(next)} />
+        </View>
+      )}
       {problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
       {problem === BLOCKED && (
         <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir les réglages du téléphone" onPress={() => { Linking.openSettings().catch(() => {}); }} style={styles.test}>

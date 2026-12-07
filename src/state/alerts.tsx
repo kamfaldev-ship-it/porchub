@@ -8,6 +8,7 @@ import { server } from '@/data/server';
 import { alertsAllowed, alertsSupported, askAlerts, onAlertOpened, showAlert } from '@/lib/alerts';
 import { registerPush, unregisterPush } from '@/lib/push';
 import { useMe } from './me';
+import { usePreferences } from './preferences';
 import { useSpots } from './spots';
 
 export const CHECK_MS = 60000;
@@ -15,6 +16,7 @@ export const CHECK_MS = 60000;
 export const CHECK_LITE_MS = 180000;
 const MAX_REVIEWED = 10;
 const key = (owner: string) => `porchub.alertes.v1.${owner}`;
+const favKey = (owner: string) => `porchub.alertes.favoris.v1.${owner}`;
 
 /** iOS ne repose la question qu'une fois : après un refus, il faut passer par les réglages du téléphone. */
 export const BLOCKED = 'Les notifications sont bloquées pour cette application. Autorise-les dans les réglages du téléphone, puis réessaie.';
@@ -26,6 +28,9 @@ type Value = {
   busy: boolean;
   /** `true` : les alertes arrivent même application fermée (notifications push). */
   push: boolean;
+  /** Nouveautés et indisponibilités de mes favoris (réglage, activé par défaut). */
+  favs: boolean;
+  setFavs: (next: boolean) => Promise<void>;
   problem: string | null;
   setOn: (next: boolean) => Promise<void>;
   sendTest: () => Promise<void>;
@@ -55,6 +60,8 @@ async function snapshot(owner: string, spotName: (id: string) => string): Promis
 
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const { me, ready } = useMe();
+  const { commune } = usePreferences();
+  const [favsOn, setFavsOn] = useState<{ owner: string; on: boolean } | null>(null);
   const owner = ready ? me.session : null;
   const { spots, refresh } = useSpots();
   const [enabled, setEnabled] = useState<{ owner: string; on: boolean } | null>(null);
@@ -78,16 +85,18 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       // L'autorisation a pu être retirée dans les réglages du téléphone.
       const allowed = saved.on && (await alertsAllowed().catch(() => false));
       // Le jeton du téléphone peut changer : on le ré-enregistre à chaque ouverture.
-      const registered = allowed && (await registerPush());
+      const favs = (await AsyncStorage.getItem(favKey(owner)).catch(() => null)) !== 'off';
+      const registered = allowed && (await registerPush({ commune, favs }));
       if (alive) {
         setEnabled({ owner, on: allowed });
+        setFavsOn({ owner, on: favs });
         setPushed(registered ? owner : null);
       }
     })();
     return () => {
       alive = false;
     };
-  }, [owner]);
+  }, [owner, commune]);
 
   useEffect(() => {
     if (!on || !owner || !server().online || pushed === owner) return;
@@ -150,7 +159,7 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
       await write(owner, { on: next, memory: {} });
       setEnabled({ owner, on: next });
       if (next) {
-        const registered = await registerPush();
+        const registered = await registerPush({ commune, favs: favsOn?.owner === owner ? favsOn.on : true });
         setPushed(registered ? owner : null);
         await showAlert('Alertes activées', registered ? 'On te préviendra même quand l’application est fermée.' : 'On te préviendra tant que l’application est ouverte.', { kind: 'summary', id: '' });
       } else {
@@ -162,10 +171,17 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
     } finally {
       setBusy(false);
     }
-  }, [owner]);
+  }, [owner, commune, favsOn]);
+
+  const setFavs = useCallback(async (next: boolean) => {
+    if (!owner) return;
+    setFavsOn({ owner, on: next });
+    await AsyncStorage.setItem(favKey(owner), next ? 'on' : 'off').catch(() => {});
+    if (pushed === owner) await registerPush({ commune, favs: next });
+  }, [owner, commune, pushed]);
 
   return (
-    <Ctx.Provider value={{ supported: alertsSupported(), on, busy, push: !!owner && pushed === owner, problem: problem?.owner === owner ? problem.text : null, setOn, sendTest }}>
+    <Ctx.Provider value={{ supported: alertsSupported(), on, busy, push: !!owner && pushed === owner, favs: !owner || favsOn?.owner !== owner || favsOn.on, setFavs, problem: problem?.owner === owner ? problem.text : null, setOn, sendTest }}>
       {children}
     </Ctx.Provider>
   );
