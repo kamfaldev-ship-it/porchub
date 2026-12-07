@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Duration, DURATIONS, durationLabel, MAX_DETAILS, MAX_TITLE, Offer, offerError, offerPrice, timeLeft } from '@/data/offers';
+import { formatPrice } from '@/data/logic';
+import { discountLabel, Duration, DURATIONS, durationLabel, MAX_DETAILS, MAX_TITLE, Offer, offerAmounts, offerError, OfferInput, priceChange, QUICK_DISCOUNTS, timeLeft } from '@/data/offers';
 import { server } from '@/data/server';
 import { useNow } from '@/state/useNow';
 import { Btn } from '@/ui/Btn';
@@ -21,6 +22,9 @@ function Offre() {
   const [current, setCurrent] = useState<Offer | null | undefined>(undefined); // undefined : lecture en cours
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
+  const [mode, setMode] = useState<OfferInput['mode']>('reduction');
+  const [discount, setDiscount] = useState('');
+  const [oldPrice, setOldPrice] = useState('');
   const [price, setPrice] = useState('');
   const [hours, setHours] = useState<Duration>(6);
   const leave = () => vendorBack('/vendeur/gestion/fiche');
@@ -34,10 +38,11 @@ function Offre() {
 
   const live = current && current.endsAt > now.getTime() ? current : null;
   const publish = () => {
-    const problem = offerError(title, details, price);
+    const input: OfferInput = { title, details, mode, discount, oldPrice, price };
+    const problem = offerError(input);
     if (problem) return setError(problem);
-    void send(() => server().publishOffer(title.trim(), details.trim(), price.trim() ? Number(price) : null, hours), () => {
-      setTitle(''); setDetails(''); setPrice('');
+    void send(() => server().publishOffer({ title: title.trim(), details: details.trim(), ...offerAmounts(input) }, hours), () => {
+      setTitle(''); setDetails(''); setDiscount(''); setOldPrice(''); setPrice('');
       reload();
     });
   };
@@ -59,15 +64,35 @@ function Offre() {
             <Icon name="zap" size={18} color={colors.orangeFonce} />
             <Text style={styles.kicker}>EN LIGNE · {(timeLeft(live.endsAt, now.getTime()) ?? '').toUpperCase()}</Text>
           </View>
-          <Text style={styles.liveTitle}>{live.title}{offerPrice(live) ? ` · ${offerPrice(live)}` : ''}</Text>
+          <Text style={styles.liveTitle}>{live.title}</Text>
+          <Text style={styles.liveAmount}>{discountLabel(live)}{priceChange(live) ? `  ·  ${priceChange(live)}` : ''}</Text>
           {!!live.details && <Text style={styles.liveDetails}>{live.details}</Text>}
           <Btn label="Arrêter l’offre" kind="outline" size="sm" disabled={busy} onPress={stop} />
         </View>
       )}
-      <Text style={pageText.help}>Une offre limitée dans le temps attire les gourmands : elle apparaît sur la liste et sur ta fiche, et ceux qui t’ont en favori sont prévenus.</Text>
-      <Field label="Ton offre" placeholder="Braisé -10 % ce soir" maxLength={MAX_TITLE} value={title} onChangeText={(t) => { setTitle(t); setError(null); }} />
+      <Text style={pageText.help}>Dis clairement ce que le client gagne, en francs : « -1 000 F » ou « de 5 000 à 4 000 F » parle plus qu’un pourcentage. Ceux qui t’ont en favori sont prévenus.</Text>
+      <Field label="Ce qui est en promotion" placeholder="Menu du soir" maxLength={MAX_TITLE} value={title} onChangeText={(t) => { setTitle(t); setError(null); }} />
+      <View>
+        <Text style={styles.label}>Ton avantage</Text>
+        <View style={styles.durations}>
+          <Chip label="Réduction en francs" on={mode === 'reduction'} onPress={() => { setMode('reduction'); setError(null); }} />
+          <Chip label="Ancien / nouveau prix" on={mode === 'prix'} onPress={() => { setMode('prix'); setError(null); }} />
+        </View>
+      </View>
+      {mode === 'reduction' ? (
+        <View style={{ gap: 10 }}>
+          <View style={styles.durations}>
+            {QUICK_DISCOUNTS.map((n) => <Chip key={n} label={`-${formatPrice(n)} F`} on={discount === String(n)} onPress={() => { setDiscount(String(n)); setError(null); }} />)}
+          </View>
+          <Field label="Ou une autre réduction, en francs" placeholder="1500" keyboardType="number-pad" maxLength={6} value={discount} onChangeText={(t) => { setDiscount(t.replace(/\D/g, '')); setError(null); }} />
+        </View>
+      ) : (
+        <>
+          <Field label="Ancien prix (francs)" placeholder="5000" keyboardType="number-pad" maxLength={6} value={oldPrice} onChangeText={(t) => { setOldPrice(t.replace(/\D/g, '')); setError(null); }} />
+          <Field label="Nouveau prix (francs)" placeholder="4000" keyboardType="number-pad" maxLength={6} value={price} onChangeText={(t) => { setPrice(t.replace(/\D/g, '')); setError(null); }} />
+        </>
+      )}
       <Field label="Détail (facultatif)" placeholder="Sur place, jusqu’à épuisement" maxLength={MAX_DETAILS} multiline value={details} onChangeText={(t) => { setDetails(t); setError(null); }} />
-      <Field label="Prix en francs (facultatif)" placeholder="2500" keyboardType="number-pad" maxLength={6} value={price} onChangeText={(t) => { setPrice(t.replace(/\D/g, '')); setError(null); }} />
       <View>
         <Text style={styles.label}>Elle dure</Text>
         <View style={styles.durations}>
@@ -84,6 +109,7 @@ const styles = StyleSheet.create({
   liveHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kicker: { fontFamily: fonts.textBold, fontSize: 12, letterSpacing: 1, color: colors.orangeFonce },
   liveTitle: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.brun },
+  liveAmount: { fontFamily: fonts.display, fontSize: 22, lineHeight: 26, color: colors.orangeFonce },
   liveDetails: { fontFamily: fonts.text, fontSize: 14, lineHeight: 20, color: colors.brunDoux },
   label: { fontFamily: fonts.textBold, fontSize: 14, color: colors.brun, marginBottom: 8 },
   durations: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

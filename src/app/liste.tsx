@@ -12,7 +12,7 @@ import { useOrigin, useSearch } from '@/state/search';
 import { useSpots } from '@/state/spots';
 import { useNow } from '@/state/useNow';
 import { useOffers } from '@/state/useOffers';
-import { timeLeft } from '@/data/offers';
+import { discountLabel, timeLeft } from '@/data/offers';
 import { Btn } from '@/ui/Btn';
 import { Chip } from '@/ui/Chip';
 import { FilterButton } from '@/ui/FilterButton';
@@ -92,9 +92,10 @@ function VueListe() {
                   const spot = allSpots.find((s) => s.id === o.spotId);
                   if (!spot) return [];
                   return [
-                    <Pressable key={o.spotId} accessibilityRole="button" accessibilityLabel={`Offre chez ${spot.name} : ${o.title}`} onPress={() => router.push({ pathname: '/spot/[id]', params: { id: spot.id } })} style={styles.offerCard}>
+                    <Pressable key={o.spotId} accessibilityRole="button" accessibilityLabel={`Offre chez ${spot.name} : ${o.title}, ${discountLabel(o)}`} onPress={() => router.push({ pathname: '/spot/[id]', params: { id: spot.id } })} style={styles.offerCard}>
                       <Text numberOfLines={1} style={styles.offerSpot}>{spot.name}</Text>
                       <Text numberOfLines={2} style={styles.offerText}>{o.title}</Text>
+                      <Text style={styles.offerAmount}>{discountLabel(o)}</Text>
                       <Text style={styles.offerLeft}>{timeLeft(o.endsAt, now.getTime())}</Text>
                     </Pressable>,
                   ];
@@ -126,6 +127,7 @@ const styles = StyleSheet.create({
   offerCard: { width: 210, minHeight: 96, backgroundColor: colors.peche, borderRadius: 20, borderWidth: 1.5, borderColor: colors.orange, padding: 12, gap: 3 },
   offerSpot: { fontFamily: fonts.textBold, fontSize: 13, color: colors.orangeFonce },
   offerText: { fontFamily: fonts.display, fontSize: 17, lineHeight: 20, color: colors.brun },
+  offerAmount: { fontFamily: fonts.display, fontSize: 20, lineHeight: 24, color: colors.orangeFonce },
   offerLeft: { fontFamily: fonts.textSemi, fontSize: 13, color: colors.brunDoux },
   root: { flex: 1, backgroundColor: colors.creme },
   header: { paddingTop: 12, paddingBottom: 6 },

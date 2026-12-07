@@ -61,7 +61,7 @@ export type Remote = {
   offers: () => Promise<Offer[] | undefined>;
   /** L'offre en cours de ce vendeur ; `null` : aucune. */
   myOffer: () => Promise<Offer | null | undefined>;
-  publishOffer: (title: string, details: string, price: number | null, hours: number) => Promise<Result>;
+  publishOffer: (offer: { title: string; details: string; oldPrice: number | null; price: number | null; discount: number | null }, hours: number) => Promise<Result>;
   stopOffer: () => Promise<Result>;
   /** Messages de l'équipe (« Avertir ») pas encore lus ; liste vide si rien ou si le serveur ne répond pas. */
   notices: () => Promise<TeamNotice[]>;
@@ -302,7 +302,8 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         if (error || !Array.isArray(data)) return undefined;
         return data.length ? parseOffer({ ...data[0], spot_id: 'moi' }) : null;
       }),
-    publishOffer: (title, details, price, hours) => call('vendor_offer_publish', { p_title: title, p_details: details, p_price: price, p_hours: hours }),
+    publishOffer: (offer, hours) =>
+      call('vendor_offer_publish', { p_title: offer.title, p_details: offer.details, p_old_price: offer.oldPrice, p_price: offer.price, p_discount: offer.discount, p_hours: hours }),
     stopOffer: () => call('vendor_offer_stop', {}),
     media: (spotId) =>
       attempt((): Media[] => [], async () => {

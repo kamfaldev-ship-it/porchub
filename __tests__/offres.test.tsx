@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
-import { offerError, parseOffer, timeLeft } from '@/data/offers';
+import { discountLabel, offerAmounts, offerError, offerSentence, parseOffer, priceChange, timeLeft } from '@/data/offers';
 import { server } from '@/data/server';
 
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn(), getCurrentPositionAsync: jest.fn(), Accuracy: { Balanced: 3 } }));
@@ -14,7 +14,7 @@ const press = async (name: string | RegExp) => { await fireEvent.press(await scr
 const type = async (label: string, value: string) => { await fireEvent.changeText(await screen.findByLabelText(label), value); };
 const wait = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); await act(async () => {}); };
 const sees = (t: string | RegExp) => screen.queryAllByText(t).length > 0;
-const OFFER = { spotId: 'tantie-awa', title: 'Braisé -10 % ce soir', details: 'Sur place', price: 2500, endsAt: NOW + 3 * 3600e3 };
+const OFFER = { spotId: 'tantie-awa', title: 'Menu du soir', details: 'Sur place', price: 4000, oldPrice: 5000, discount: 1000, endsAt: NOW + 3 * 3600e3 };
 
 const start = async (url: string, me: object = { session: '0700000001', names: { '0700000001': 'Aya' } }) => {
   jest.useFakeTimers();
@@ -28,19 +28,35 @@ afterEach(() => jest.restoreAllMocks());
 
 describe('données des offres', () => {
   test('une ligne du serveur abîmée est ignorée', () => {
-    expect(parseOffer({ spot_id: 'a', title: 'Offre', details: null, price: '2500', ends_at: '2026-11-26T22:00:00Z' })).toEqual({ spotId: 'a', title: 'Offre', details: '', price: 2500, endsAt: Date.parse('2026-11-26T22:00:00Z') });
-    expect(parseOffer({ spot_id: 'a', title: 'Offre', price: null, ends_at: '2026-11-26T22:00:00Z' })?.price).toBeNull();
+    expect(parseOffer({ spot_id: 'a', title: 'Offre', details: null, price: '4000', old_price: 5000, discount: 1000, ends_at: '2026-11-26T22:00:00Z' })).toEqual({ spotId: 'a', title: 'Offre', details: '', price: 4000, oldPrice: 5000, discount: 1000, endsAt: Date.parse('2026-11-26T22:00:00Z') });
+    expect(parseOffer({ spot_id: 'a', title: 'Offre', discount: 500, ends_at: '2026-11-26T22:00:00Z' })).toMatchObject({ price: null, oldPrice: null, discount: 500 });
     for (const bad of [null, {}, { spot_id: 'a', title: '', ends_at: '2026-11-26T22:00:00Z' }, { spot_id: 'a', title: 'x', ends_at: 'demain' }, { spot_id: 'a', title: 'x', price: 'abc', ends_at: '2026-11-26T22:00:00Z' }]) expect(parseOffer(bad)).toBeNull();
   });
 
-  test('règles de saisie', () => {
-    expect(offerError('ab', '', '')).toMatch(/quelques mots/);
-    expect(offerError('x'.repeat(61), '', '')).toMatch(/trop longue/);
-    expect(offerError('Braisé', 'y'.repeat(201), '')).toMatch(/détail est trop long/);
-    expect(offerError('Braisé', '', '25,5')).toMatch(/nombre en francs/);
-    expect(offerError('Braisé', '', '0')).toMatch(/au moins 1 franc/);
-    expect(offerError('Braisé -10 %', '', '')).toBeNull();
-    expect(offerError('Braisé -10 %', 'Sur place', '2500')).toBeNull();
+  test('règles de saisie : l’avantage se dit en francs', () => {
+    const base = { title: 'Menu du soir', details: '', mode: 'reduction' as const, discount: '1000', oldPrice: '', price: '' };
+    expect(offerError({ ...base, title: 'ab' })).toMatch(/quelques mots/);
+    expect(offerError({ ...base, title: 'x'.repeat(61) })).toMatch(/trop long/);
+    expect(offerError({ ...base, details: 'y'.repeat(201) })).toMatch(/détail est trop long/);
+    expect(offerError({ ...base, discount: '' })).toMatch(/réduction en francs/);
+    expect(offerError({ ...base, discount: '10' })).toMatch(/au moins 50 francs/);
+    expect(offerError(base)).toBeNull();
+    const prix = { ...base, mode: 'prix' as const };
+    expect(offerError({ ...prix, oldPrice: '5000' })).toMatch(/ancien prix et le nouveau/);
+    expect(offerError({ ...prix, oldPrice: '5000', price: '5000' })).toMatch(/plus bas/);
+    expect(offerError({ ...prix, oldPrice: '5000', price: '6000' })).toMatch(/plus bas/);
+    expect(offerError({ ...prix, oldPrice: '5000', price: '0' })).toMatch(/au moins 1 franc/);
+    expect(offerError({ ...prix, oldPrice: '5000', price: '4000' })).toBeNull();
+    expect(offerAmounts(base)).toEqual({ oldPrice: null, price: null, discount: 1000 });
+    expect(offerAmounts({ ...prix, oldPrice: '5000', price: '4000' })).toEqual({ oldPrice: 5000, price: 4000, discount: null });
+  });
+
+  test('phrases : réduction ou prix barré', () => {
+    const o = { spotId: 'a', title: 'Braisé', details: '', price: null, oldPrice: null, discount: 1000, endsAt: 0 };
+    expect(discountLabel(o)).toMatch(/^-1[  ]000 F$/);
+    expect(priceChange(o)).toBeNull();
+    expect(offerSentence(o)).toMatch(/^Braisé : -1[  ]000 F$/);
+    expect(offerSentence({ ...o, title: 'Menu du soir', oldPrice: 5000, price: 4000 })).toMatch(/^Menu du soir : 5[  ]000 F → 4[  ]000 F$/);
   });
 
   test('temps restant', () => {
@@ -57,8 +73,8 @@ describe('côté clients', () => {
     jest.spyOn(server(), 'offers').mockResolvedValue([OFFER, { ...OFFER, spotId: 'autre', endsAt: NOW - 1000 }]);
     await start('/liste');
     expect(sees('Offres du jour')).toBe(true);
-    expect(screen.getByRole('button', { name: 'Offre chez Chez Tantie Awa : Braisé -10 % ce soir' })).toBeTruthy();
-    expect(screen.getByLabelText('Offre du jour : Braisé -10 % ce soir')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Offre chez Chez Tantie Awa : Menu du soir, -1.000 F$/ })).toBeTruthy();
+    expect(screen.getByLabelText(/^Offre du jour : Menu du soir, -1.000 F$/)).toBeTruthy();
     expect(screen.queryAllByLabelText(/^Offre du jour :/)).toHaveLength(1);
   });
 
@@ -71,7 +87,8 @@ describe('côté clients', () => {
   test('la fiche du spot affiche l’offre avec le temps restant', async () => {
     jest.spyOn(server(), 'offers').mockResolvedValue([OFFER]);
     await start('/spot/tantie-awa');
-    expect(screen.getByLabelText('Offre du jour : Braisé -10 % ce soir. Encore 3 h.')).toBeTruthy();
-    expect(sees(/Braisé -10 % ce soir · 2[  ]?500 F/)).toBe(true);
+    expect(screen.getByLabelText(/^Offre du jour : Menu du soir, -1.000 F\. Encore 3 h\.$/)).toBeTruthy();
+    expect(sees(/-1.000 F +·/)).toBe(true);
+    expect(sees(/5.000 F → 4.000 F/)).toBe(true);
   });
 });

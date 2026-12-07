@@ -49,6 +49,10 @@ begin
 end;
 $$;
 
+-- (Relançable après la migration 000600, qui change ces deux fonctions.)
+drop function if exists public.vendor_my_offer();
+drop function if exists public.active_offers();
+
 -- L'offre en cours du vendeur (aucune ligne : pas d'offre).
 create or replace function public.vendor_my_offer()
 returns table (id uuid, title text, details text, price integer, ends_at timestamptz)

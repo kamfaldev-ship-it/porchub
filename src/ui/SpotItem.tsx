@@ -5,7 +5,7 @@ import { formatDistance, formatPrice, formatRating } from '@/data/logic';
 import { isFavorite } from '@/data/me';
 import type { Spot } from '@/data/spots';
 import { useMe } from '@/state/me';
-import type { Offer } from '@/data/offers';
+import { discountLabel, Offer } from '@/data/offers';
 import { StatusBadge } from './Badge';
 import { OfferTag } from './OfferBanner';
 import { Icon } from './Icon';
@@ -58,7 +58,7 @@ export function SpotItem({ spot, open, distance, video, onPress, index, offer }:
           <StatusBadge open={open} />
           <Text style={styles.price}>{priceRange(spot)}</Text>
         </View>
-        {offer && <View accessibilityLabel={`Offre du jour : ${offer.title}`}><OfferTag /></View>}
+        {offer && <View accessibilityLabel={`Offre du jour : ${offer.title}, ${discountLabel(offer)}`}><OfferTag label={`Offre ${discountLabel(offer)}`} /></View>}
       </View>
     </Press>
     </Appear>

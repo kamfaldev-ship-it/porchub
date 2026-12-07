@@ -302,9 +302,9 @@ describe('écrans de gestion', () => {
 });
 
 describe('offre du jour (vendeur)', () => {
-  const live = { spotId: 'v-1', title: 'Braisé -10 % ce soir', details: '', price: null, endsAt: NOW.getTime() + 2 * 3600e3 };
+  const live = { spotId: 'v-1', title: 'Menu du soir', details: '', price: 4000, oldPrice: 5000, discount: 1000, endsAt: NOW.getTime() + 2 * 3600e3 };
 
-  test('publier : contrôles de saisie, durée choisie, prix facultatif, puis arrêter', async () => {
+  test('publier : réduction en francs (montants rapides), puis ancien / nouveau prix, puis arrêter', async () => {
     let current: typeof live | null = null;
     const publishOffer = jest.fn(async () => ({ ok: true as const }));
     const stopOffer = jest.fn(async () => ({ ok: true as const }));
@@ -312,17 +312,29 @@ describe('offre du jour (vendeur)', () => {
     await start('/vendeur/gestion/offre');
     await press('Publier l’offre');
     expect(sees(/quelques mots/)).toBe(true);
+    await type('Ce qui est en promotion', 'Braisé');
+    await press('Publier l’offre');
+    expect(sees(/réduction en francs/)).toBe(true);
     expect(publishOffer).not.toHaveBeenCalled();
-    await type('Ton offre', 'Braisé -10 % ce soir');
-    await type('Prix en francs (facultatif)', '25a00');
+    await press(/^-2.000 F$/);
     await press('12 h');
-    current = live;
     await press('Publier l’offre');
     await wait();
-    expect(publishOffer).toHaveBeenCalledWith('Braisé -10 % ce soir', '', 2500, 12);
-    // L'offre en cours s'affiche, avec le moyen de l'arrêter ou de la remplacer.
+    expect(publishOffer).toHaveBeenCalledWith({ title: 'Braisé', details: '', oldPrice: null, price: null, discount: 2000 }, 12);
+    // Ancien / nouveau prix.
+    await press('Ancien / nouveau prix');
+    await type('Ce qui est en promotion', 'Menu du soir');
+    await type('Ancien prix (francs)', '5000');
+    await type('Nouveau prix (francs)', '5000');
+    await press('Remplacer mon offre').catch(async () => press('Publier l’offre'));
+    expect(sees(/plus bas que l’ancien/)).toBe(true);
+    await type('Nouveau prix (francs)', '4000');
+    current = live;
+    await press('Publier l’offre').catch(async () => press('Remplacer mon offre'));
+    await wait();
+    expect(publishOffer).toHaveBeenLastCalledWith({ title: 'Menu du soir', details: '', oldPrice: 5000, price: 4000, discount: null }, 12);
     expect(sees(/EN LIGNE · ENCORE 2 H/)).toBe(true);
-    expect(screen.getByRole('button', { name: 'Remplacer mon offre' })).toBeTruthy();
+    expect(sees(/5.000 F → 4.000 F/)).toBe(true);
     current = null;
     await press('Arrêter l’offre');
     await wait();
@@ -333,7 +345,8 @@ describe('offre du jour (vendeur)', () => {
   test('refus du serveur (5 offres par jour) : le message s’affiche', async () => {
     online({ myOffer: async () => null, publishOffer: async () => ({ ok: false as const, message: 'Tu as déjà publié 5 offres aujourd’hui. Reviens demain.' }) });
     await start('/vendeur/gestion/offre');
-    await type('Ton offre', 'Poulet offert');
+    await type('Ce qui est en promotion', 'Poulet offert');
+    await press(/^-500 F$/);
     await press('Publier l’offre');
     await wait();
     expect(sees('Tu as déjà publié 5 offres aujourd’hui. Reviens demain.')).toBe(true);

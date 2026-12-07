@@ -182,7 +182,7 @@ export function fakeSupabase() {
         .map((r) => ({ id: r.id, author_id: r.user_id, author: name(r.user_id), commune: r.commune, stars: r.stars, body: r.body, updated_at: r.updated_at })));
     }
     const day = new Date('2026-11-26T19:00:00Z').toISOString().slice(0, 10);
-    if (url.pathname === '/rest/v1/rpc/active_offers') return send(200, db.offers.filter((o) => !o.stopped && Date.parse(o.ends_at) > Date.now() && db.vendorSpots.some((s) => s.id === o.spot_id && s.published)).map(({ spot_id, title, details, price, ends_at }) => ({ spot_id, title, details, price, ends_at })));
+    if (url.pathname === '/rest/v1/rpc/active_offers') return send(200, db.offers.filter((o) => !o.stopped && Date.parse(o.ends_at) > Date.now() && db.vendorSpots.some((s) => s.id === o.spot_id && s.published)).map(({ spot_id, title, details, price, old_price, discount, ends_at }) => ({ spot_id, title, details, price, old_price, discount, ends_at })));
     if (url.pathname === '/rest/v1/rpc/spot_closures') return send(200, db.vendorSpots.filter((s) => s.published && s.closed_until).map((s) => ({ spot_id: s.id, closed_until: s.closed_until })));
     if (url.pathname === '/rest/v1/rpc/spot_replies') return send(200, db.reviews.filter((r) => r.spot_id === body.p_spot && r.reply).map((r) => ({ review_id: r.id, mine: r.user_id === me?.id, reply: r.reply })));
     if (url.pathname === '/rest/v1/rpc/record_event') {
@@ -235,7 +235,7 @@ export function fakeSupabase() {
       if (action === 'vendor_my_offer') return send(200, live().slice(-1));
       if (action === 'vendor_offer_stop') { live().forEach((o) => { o.stopped = true; }); return send(204); }
       live().forEach((o) => { o.stopped = true; });
-      db.offers.push({ id: uuid(), spot_id: spot.id, title: body.p_title, details: body.p_details, price: body.p_price, ends_at: new Date(Date.now() + body.p_hours * 3600e3).toISOString() });
+      db.offers.push({ id: uuid(), spot_id: spot.id, title: body.p_title, details: body.p_details, price: body.p_price, old_price: body.p_old_price, discount: body.p_old_price ? body.p_old_price - body.p_price : body.p_discount, ends_at: new Date(Date.now() + body.p_hours * 3600e3).toISOString() });
       return send(200, uuid());
     }
     if (url.pathname.startsWith('/rest/v1/rpc/vendor_')) {
