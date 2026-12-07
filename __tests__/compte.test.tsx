@@ -387,3 +387,36 @@ test('25 : erreur : réessayer relance, signaler ouvre un e-mail avec le code', 
   await press('Réessayer');
   expect(retry).toHaveBeenCalledTimes(1);
 });
+
+test('16 : onglet « Me connecter » : le numéro seul suffit, sans prénom ni confirmation', async () => {
+  const connexion = jest.spyOn(auth(), 'clientConnexion');
+  const create = jest.spyOn(auth(), 'client');
+  await start('/connexion', guest);
+  await press('Me connecter', 'tab');
+  expect(screen.getByRole('header', { name: 'Content de te revoir.' })).toBeTruthy();
+  expect(screen.queryByLabelText('Ton prénom')).toBeNull();
+  expect(screen.queryByLabelText('Confirme ton numéro WhatsApp')).toBeNull();
+  await press('Me connecter');
+  expect(sees('Entre un numéro à 10 chiffres qui commence par 0.')).toBe(true);
+  await type('Ton numéro WhatsApp', PHONE);
+  await press('Me connecter');
+  await wait(0);
+  expect(connexion).toHaveBeenCalledWith(PHONE);
+  expect(create).not.toHaveBeenCalled();
+  expect(screen).toHavePathname('/onboarding/valeur');
+  expect(await saved()).toMatchObject({ session: PHONE });
+});
+
+test('16 : connexion refusée (autre téléphone) : récupération, création et espace vendeur proposés', async () => {
+  jest.spyOn(auth(), 'clientConnexion').mockResolvedValueOnce({ ok: false, message: 'Ce numéro n’est pas reconnu sur ce téléphone.', raison: 'autre-telephone' });
+  await start('/connexion', guest);
+  await press('Me connecter', 'tab');
+  await type('Ton numéro WhatsApp', PHONE);
+  await press('Me connecter');
+  await wait(0);
+  expect(sees('Ce numéro n’est pas reconnu sur ce téléphone.')).toBe(true);
+  expect(screen.getByRole('button', { name: 'J’ai un code de récupération' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Je suis vendeur : me connecter avec mon code' })).toBeTruthy();
+  await press('Créer mon compte');
+  expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
+});

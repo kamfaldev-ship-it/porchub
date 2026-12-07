@@ -74,6 +74,7 @@ export default function AccueilVendeur() {
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
         <Btn label={spot ? 'Voir mon spot' : 'Inscrire mon spot'} block onPress={start} />
+        {!me.session && <Btn label="J’ai déjà un compte vendeur" kind="outline" block onPress={login} style={{ marginTop: 10 }} />}
       </View>
     </View>
   );

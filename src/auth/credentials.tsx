@@ -153,6 +153,16 @@ export function DigitsField({ label, value, onChange, length = 4, onSubmit }: { 
   );
 }
 
+/** Deux onglets : « Créer un compte » / « Me connecter ». */
+export function ModeSwitch({ login, onChange, loginLabel = 'Me connecter', createLabel = 'Créer un compte' }: { login: boolean; onChange: (login: boolean) => void; loginLabel?: string; createLabel?: string }) {
+  const tab = (label: string, on: boolean, value: boolean) => (
+    <Pressable key={label} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => onChange(value)} style={[styles.tab, on && styles.tabOn]}>
+      <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
+    </Pressable>
+  );
+  return <View accessibilityRole="tablist" style={styles.tabs}>{tab(createLabel, !login, false)}{tab(loginLabel, login, true)}</View>;
+}
+
 /** Lien discret (texte orange foncé, zone de toucher de 44 px). */
 export function TextLink({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
@@ -169,6 +179,11 @@ const styles = StyleSheet.create({
   prefix: { height: 56, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 18, borderWidth: 2, borderColor: colors.sable, backgroundColor: colors.blanc },
   prefixText: { fontFamily: fonts.textBold, fontSize: 17, color: colors.brun },
   pin: { fontSize: 24, letterSpacing: 12, textAlign: 'center' },
+  tabs: { flexDirection: 'row', backgroundColor: colors.sable, borderRadius: 99, padding: 4, gap: 4 },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 99 },
+  tabOn: { backgroundColor: colors.blanc },
+  tabText: { fontFamily: fonts.textBold, fontSize: 15, color: colors.taupe },
+  tabTextOn: { color: colors.brun },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   linkText: { fontFamily: fonts.textBold, fontSize: 15, color: colors.orangeFonce, textAlign: 'center' },
 });

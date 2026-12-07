@@ -23,6 +23,8 @@ export type AuthBackend = {
   online: boolean;
   /** Client : se connecte sur ce téléphone, ou crée le compte. */
   client: (numero: AccountId, prenom: string) => Promise<Result>;
+  /** Client : connexion par le numéro seul, si ce téléphone tient déjà le compte (sinon : récupération). */
+  clientConnexion: (numero: AccountId) => Promise<Result>;
   vendeurCreer: (numero: AccountId, prenom: string, code: string) => Promise<Result>;
   vendeurConnexion: (numero: AccountId, code: string) => Promise<Result>;
   /** Personne connectée : crée ou change son code à 4 chiffres. */
@@ -152,6 +154,12 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
         }
         return (await connect(numero, secret)) ? ok : fail({});
       }),
+    clientConnexion: (numero) =>
+      safely(async () => {
+        if (await connect(numero, await deviceSecret())) return ok;
+        // Compte tenu par un autre téléphone, compte vendeur, ou aucun compte : sans code, on ne le dit pas (pas de fuite sur les numéros).
+        return { ok: false, message: 'Ce numéro n’est pas reconnu sur ce téléphone. Compte sur un autre téléphone ? Utilise un code de récupération. Sinon, crée ton compte. Vendeur ? Connecte-toi avec ton code.', raison: 'autre-telephone' };
+      }),
     vendeurCreer: (numero, prenom, code) =>
       safely(async () => {
         const r = await call({ action: 'vendeur_creer', numero, prenom, code });
@@ -245,6 +253,11 @@ const easy = (code: string) => { const d = [...code].map(Number); const st = d.s
 export const localBackend: AuthBackend = {
   online: false,
   client: async (numero) => {
+    if (localCodes.has(numero)) return { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' };
+    localSession = numero;
+    return ok;
+  },
+  clientConnexion: async (numero) => {
     if (localCodes.has(numero)) return { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' };
     localSession = numero;
     return ok;

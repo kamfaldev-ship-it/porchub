@@ -2,7 +2,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { auth } from '@/auth';
-import { checkCode, checkCodes, checkName, checkPhones, DigitsField, NameField, openSupport, PhoneField, TextLink, useAction } from '@/auth/credentials';
+import { checkCode, checkCodes, checkName, checkPhones, DigitsField, ModeSwitch, NameField, openSupport, PhoneField, TextLink, useAction } from '@/auth/credentials';
 import { isValidPhone, phoneDigits, signIn } from '@/data/me';
 import { useMe } from '@/state/me';
 import { colors, fonts } from '@/ui/theme';
@@ -66,14 +66,16 @@ function SansCompte() {
 
   return (
     <VendorStep
-      title={returning ? 'Connexion' : 'Ton compte'}
-      step={1}
+      title={returning ? 'Connexion vendeur' : 'Ton compte'}
+      step={returning ? undefined : 1}
       heading={returning ? 'Content de te revoir.' : 'On commence par ton compte.'}
       onBack={leave}
       error={error}
       action={{ label: busy ? 'Un instant…' : returning ? 'Me connecter' : 'Créer mon compte', disabled: busy, onPress: () => { void submit(); } }}>
+      <ModeSwitch login={returning} createLabel="Inscription" loginLabel="Connexion" onChange={(v) => { setReturning(v); clear(); }} />
       {returning ? (
         <>
+          <Text style={vendorText.body}>Ton numéro et ton code à 4 chiffres : tu retrouves ton spot, tes vidéos et tes avis.</Text>
           <PhoneField label="Ton numéro WhatsApp" value={phone} onChange={edit(setPhone)} />
           <DigitsField label="Ton code à 4 chiffres" value={code} onChange={edit(setCode)} onSubmit={() => { void submit(); }} />
           {(raison === 'bloque' || error) && (
@@ -82,7 +84,6 @@ function SansCompte() {
               <TextLink label="Demander un code à l’équipe" onPress={() => openSupport(`j’ai oublié mon code vendeur, mon numéro est le ${phone}.`)} />
             </View>
           )}
-          <TextLink label="Pas encore de compte ? Créer mon compte vendeur" onPress={() => { setReturning(false); clear(); }} />
         </>
       ) : (
         <>
@@ -93,7 +94,6 @@ function SansCompte() {
           <DigitsField label="Choisis ton code à 4 chiffres" value={code} onChange={edit(setCode)} />
           <DigitsField label="Confirme ton code" value={codeAgain} onChange={edit(setCodeAgain)} onSubmit={() => { void submit(); }} />
           <Note icon="shield">Ce numéro ne s’affiche pas sur ta fiche. À l’étape suivante, tu pourras en donner un pour les clients. Évite 1234 ou 0000.</Note>
-          <TextLink label="Déjà un compte vendeur ? Me connecter" onPress={() => { setReturning(true); clear(); }} />
         </>
       )}
       {!auth().online && <Text style={styles.test}>Mode test : rien ne part au serveur.</Text>}

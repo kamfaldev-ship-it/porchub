@@ -17,7 +17,7 @@ const COMPLETE: SpotDraft = {
   priceMin: '1500', priceMax: '6000', position: { latitude: 5.361, longitude: -3.981 },
 };
 
-const press = async (name: string | RegExp, role: 'button' | 'switch' = 'button') => { await fireEvent.press(await screen.findByRole(role, { name })); };
+const press = async (name: string | RegExp, role: 'button' | 'switch' | 'tab' = 'button') => { await fireEvent.press(await screen.findByRole(role, { name })); };
 const type = async (label: string, value: string) => { await fireEvent.changeText(screen.getByLabelText(label), value); };
 const wait = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); await act(async () => {}); };
 const sees = (t: string | RegExp) => screen.queryAllByText(t).length > 0;
@@ -145,6 +145,16 @@ describe('écrans', () => {
     await press('Me connecter');
     await wait();
     expect(screen).toHavePathname('/vendeur/mon-spot');
+  });
+
+  test('connexion vendeur : un vrai écran de connexion, sans étapes, avec un onglet pour s’inscrire', async () => {
+    await start('/vendeur/compte?mode=connexion', { session: null });
+    expect(sees('Connexion vendeur')).toBe(true);
+    expect(sees(/Étape \d sur/)).toBe(false);
+    expect(screen.queryByLabelText('Ton prénom')).toBeNull();
+    await press('Inscription', 'tab');
+    expect(sees('Étape 1 sur 6')).toBe(true);
+    expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
   });
 
   test('connecté en client, sans code : il choisit son code avant d’inscrire son spot', async () => {

@@ -16,7 +16,8 @@ export const TOTAL_STEPS = 6;
 
 type Props = {
   title: string;
-  step: number;
+  /** Sans numéro : pas de barre de progression (écran de connexion). */
+  step?: number;
   heading?: string;
   onBack: () => void;
   action: { label: string; onPress: () => void; disabled?: boolean };
@@ -35,14 +36,16 @@ export function VendorStep({ title, step, heading, onBack, action, error, childr
           <BackButton onPress={onBack} />
           <Text style={styles.title}>{title}</Text>
         </View>
-        <View accessible accessibilityLabel={`Étape ${step} sur ${TOTAL_STEPS}`} style={styles.progress}>
-          <View style={styles.bars}>
-            {Array.from({ length: TOTAL_STEPS }, (_, i) => (
-              <View key={i} style={[styles.bar, i < step && styles.barOn]} />
-            ))}
+        {step !== undefined && (
+          <View accessible accessibilityLabel={`Étape ${step} sur ${TOTAL_STEPS}`} style={styles.progress}>
+            <View style={styles.bars}>
+              {Array.from({ length: TOTAL_STEPS }, (_, i) => (
+                <View key={i} style={[styles.bar, i < step && styles.barOn]} />
+              ))}
+            </View>
+            <Text style={styles.count}>Étape {step} sur {TOTAL_STEPS}</Text>
           </View>
-          <Text style={styles.count}>Étape {step} sur {TOTAL_STEPS}</Text>
-        </View>
+        )}
         {fixed ? (
           <View style={{ flex: 1 }}>{children}</View>
         ) : (
