@@ -1,4 +1,5 @@
 /** Alertes sur le téléphone : ce qui est nouveau, le réglage et l'ouverture du bon écran. */
+import { Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { MAX_SEPARATE, newAlerts, parseSettings, parseTarget, Snapshot } from '@/data/alerts';
@@ -136,6 +137,11 @@ describe('dans l’application', () => {
     expect(toggle()).not.toBeChecked();
     expect(screen.getByText(/réglages du téléphone/)).toBeTruthy();
     expect(shown()).toEqual([]);
+    // Après un refus, iOS ne repose pas la question : un bouton mène directement aux réglages.
+    const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue();
+    await fireEvent.press(screen.getByRole('button', { name: 'Ouvrir les réglages du téléphone' }));
+    expect(settings).toHaveBeenCalledTimes(1);
+    settings.mockRestore();
   });
 
   test('réglage gardé au redémarrage, sauf si l’autorisation a été retirée', async () => {

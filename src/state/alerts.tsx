@@ -15,7 +15,8 @@ export const CHECK_LITE_MS = 180000;
 const MAX_REVIEWED = 10;
 const key = (owner: string) => `porchub.alertes.v1.${owner}`;
 
-const BLOCKED = 'Les notifications sont bloquées. Autorise-les pour Expo Go dans les réglages du téléphone, puis réessaie.';
+/** iOS ne repose la question qu'une fois : après un refus, il faut passer par les réglages du téléphone. */
+export const BLOCKED = 'Les notifications sont bloquées pour cette application. Autorise-les dans les réglages du téléphone, puis réessaie.';
 const FAILED = 'L’alerte n’a pas pu être affichée sur ce téléphone.';
 
 type Value = {

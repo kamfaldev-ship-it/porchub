@@ -1,7 +1,7 @@
 /** La ligne « Notifications » de la maquette, avec son interrupteur. */
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { useAlerts } from '@/state/alerts';
+import { Linking, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { BLOCKED, useAlerts } from '@/state/alerts';
 import { useMe } from '@/state/me';
 import { Icon } from './Icon';
 import { colors, fonts } from './theme';
@@ -28,6 +28,11 @@ export function AlertsRow({ style }: { style?: ViewStyle }) {
         )}
       </View>
       {problem && <Text accessibilityRole="alert" style={styles.problem}>{problem}</Text>}
+      {problem === BLOCKED && (
+        <Pressable accessibilityRole="button" accessibilityLabel="Ouvrir les réglages du téléphone" onPress={() => { Linking.openSettings().catch(() => {}); }} style={styles.test}>
+          <Text style={styles.link}>Ouvrir les réglages</Text>
+        </Pressable>
+      )}
       {on && (
         <Pressable accessibilityRole="button" accessibilityLabel="Envoyer une alerte d’essai" onPress={() => void sendTest()} style={styles.test}>
           <Text style={styles.link}>Envoyer une alerte d’essai</Text>
