@@ -283,13 +283,13 @@ describe('écrans de gestion', () => {
     await wait();
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
     await press('Aide et contact');
-    // Le WhatsApp du support est celui du propriétaire ; il n'y a pas encore de numéro pour les appels.
+    // WhatsApp et appel du support : même numéro, celui du propriétaire.
     await press('Écrire sur WhatsApp');
     expect(open).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledWith(`https://wa.me/${SUPPORT.whatsapp!.replace(/\D/g, '')}`);
-    await press('Appeler le support');
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(sees(/sera ajouté avant le lancement/)).toBe(true);
+    await press(/^Appeler le /);
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(`tel:${SUPPORT.phone}`);
     await press('Combien ça coûte ?');
     expect(sees(/gratuite/)).toBe(true);
     await press('Retour');

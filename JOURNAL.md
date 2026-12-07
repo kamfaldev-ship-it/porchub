@@ -480,3 +480,22 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
 - **App créée** dans App Store Connect (équipe d'un ami, qui a enregistré l'identifiant `com.porchub.app`) : nom PorcHub, français, UGS `porchub-ios-1`, accès complet. Identifiant d'app : 6843984889. Le compte du propriétaire du projet n'est pas inscrit au programme développeur ; il y accède comme membre de l'équipe.
 - **Piège : un build EAS ne lit pas `.env.local`** (ignoré par git). Sans `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` et `EXPO_PUBLIC_VIDEOS_URL`, l'app publiée tourne avec les données locales, sans serveur. Les trois sont maintenant des variables EAS (`eas env:create`, environnements production et preview, visibilité « plaintext » : ce sont des valeurs publiques). À refaire si une adresse change.
 - **Piège : `! npx eas-cli build` échoue** (« Credentials are not set up. Run this command again in interactive mode ») : `!` n'a pas de terminal interactif. Lancer le build dans un vrai Terminal.
+
+### 7 décembre 2026 : plus jamais de mode test dans une vraie version
+- **Constat :** le TestFlight affichait « Mode test : aucun serveur n'est relié » (Mon spot). Aucun build n'existait sur le compte EAS `kamfal` ; le build avait été fait sans les trois variables `EXPO_PUBLIC_*`. Les comptes créés dessus n'existaient que sur le téléphone.
+- **Correctifs :**
+  - `.env.production` (valeurs publiques : adresse Supabase, clé publiable, adresse des vidéos) : lu par tout build de production, en plus des variables EAS.
+  - Garde-fou `releaseWithoutServer()` (`src/lib/config.ts`) : une vraie version (`!__DEV__`) sans serveur affiche « Version mal configurée » au lieu de tourner avec de fausses données. Le mode test reste permis en développement et dans Jest.
+  - Le lancement entre directement dans l'accueil quand on est connecté et que la présentation a été vue (plus de bouton « Commencer »).
+  - « Signaler le problème » (écran d'erreur) ouvre un e-mail avec le code ; « Appeler le support » est masqué tant qu'il n'y a pas de numéro d'appel.
+- **À retenir :** un changement de variable `EXPO_PUBLIC_*` demande un NOUVEAU BUILD (valeurs figées dans le paquet), pas une mise à jour à distance.
+
+### 7 décembre 2026 : photo de profil (client et vendeur) et numéro d'appel du support
+- **Numéro d'appel du support** : le même que le WhatsApp (`src/data/support.ts`) ; le bouton « Appeler » revient dans l'aide vendeur.
+- **Photo de profil** : on touche la pastille (profil client, compte vendeur) → feuille « Ma photo » : choisir, changer, retirer.
+  - Stockage : dossier Supabase **privé** `avatars` (`<identifiant>/avatar.jpg`, 2 Mo, jpeg/png/webp), migration `20261207000200_photo_profil.sql`. Chacun voit, envoie, remplace et retire seulement la sienne (politiques sur `storage.objects`). La photo n'est montrée qu'à son propriétaire, pas dans les avis (décision de prudence : on pourra l'ouvrir plus tard).
+  - Code : `src/lib/avatarStore.ts` (envoi avec remplacement, lecture signée 1 h), `src/state/avatar.ts` (`useAvatar`), `src/ui/ProfilePhoto.tsx`. Recadrage carré et qualité 0,5 par le sélecteur d'images (pas de nouvelle dépendance native). Sans serveur (développement), la photo reste sur le téléphone.
+  - La suppression du compte retire aussi la photo (`deleteAccount`).
+  - `app.json` : le texte d'autorisation « photos » parle maintenant aussi de la photo de profil (réglage natif : il prend effet au prochain BUILD).
+  - **Migration à appliquer sur le vrai projet** (le contrôle de sécurité de l'outil a refusé de le faire à ma place) : `npx supabase@latest db query --remote=gljlqmjtzhpegqmoqzpj --yes -f supabase/migrations/20261207000200_photo_profil.sql`.
+- Pièges : le robot e2e lancé en même temps que Jest fait échouer des tests au hasard (machine surchargée) ; relancer Jest seul.

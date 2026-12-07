@@ -375,12 +375,15 @@ test('24 : l’aperçu du chargement s’ouvre et se ferme ; 22 et 25 aussi', as
   expect(screen.getByRole('button', { name: '25 · Erreur' })).toBeTruthy();
 });
 
-test('25 : erreur : réessayer relance, signaler ne prétend rien envoyer', async () => {
+test('25 : erreur : réessayer relance, signaler ouvre un e-mail avec le code', async () => {
   const retry = jest.fn();
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue();
   await render(<ErrorScreen code="E-123456" onRetry={retry} />);
   expect(sees('Code : E-123456')).toBe(true);
   await press('Signaler le problème');
-  expect(sees(/rien n’est envoyé/)).toBe(true);
+  expect(open).toHaveBeenCalledTimes(1);
+  expect(String(open.mock.calls[0][0])).toMatch(/^mailto:.+E-123456/);
+  open.mockRestore();
   await press('Réessayer');
   expect(retry).toHaveBeenCalledTimes(1);
 });

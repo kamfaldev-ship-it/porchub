@@ -128,7 +128,7 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
   // Rechargement : le choix doit être conservé et l'introduction sautée.
   await page.goto(server.url);
   await page.waitForTimeout(900);
-  await button('Commencer').click(); await at('/accueil');
+  await at('/accueil'); // déjà connecté : le lancement entre directement, sans « Commencer »
 
   // Accès direct à un écran du milieu : « Passer » doit fonctionner sans historique.
   await page.goto(`${server.url}/onboarding/valeur`);
@@ -1083,8 +1083,7 @@ async function vendeur(viewport, label) {
     await button('Retour').click(); await at('/vendeur/gestion/compte');
     check((await button('Notifications').count()) === 1, 'les notifications restent non lues');
     await button('Aide et contact').click(); await at('/vendeur/gestion/aide');
-    await button('Appeler le support').click(); await pause(300);
-    check(await sees(/sera ajouté avant le lancement/), 'aucun message sans numéro d’appel');
+    check((await button(/Appeler le/).count()) === 1, 'le bouton d’appel du support manque');
     await button('Comment changer mes horaires ?').click(); await shot('v35-aide');
     await button('Retour').click(); await at('/vendeur/gestion/compte');
     await button('Conditions et confidentialité').click(); await at('/vendeur/gestion/conditions'); await shot('v36-conditions');

@@ -451,7 +451,7 @@ const refusedByRules = (promise) => assert.rejects(promise, /row-level security|
 
 test('vidéos : dossier privé et limité', async () => {
   const { db } = await database();
-  assert.deepEqual((await db.query('select public, file_size_limit::int as size, allowed_mime_types as types from storage.buckets')).rows, [{ public: false, size: 20971520, types: ['video/mp4', 'video/quicktime'] }]);
+  assert.deepEqual((await db.query('select public, file_size_limit::int as size, allowed_mime_types as types from storage.buckets where id = \'videos\'')).rows, [{ public: false, size: 20971520, types: ['video/mp4', 'video/quicktime'] }]);
 });
 
 test('vidéos : envoi réservé aux vendeurs, chacun dans son dossier, nombre limité', async () => {
@@ -930,4 +930,30 @@ test('communes : les 13 du district d’Abidjan sont acceptées, une commune inc
   // La page « Communes » de l'équipe les liste aussi.
   const def = (await db.query("select pg_get_functiondef('public.admin_communes()'::regprocedure) as d")).rows[0].d;
   for (const name of ['Anyama', 'Bingerville', 'Songon']) assert.ok(def.includes(`'${name}'`), name);
+});
+
+test('photo de profil : chacun envoie, voit et retire seulement la sienne', async () => {
+  const { db, as } = await database();
+  const insert = (role, uid, name) => as(role, uid, `insert into storage.objects (bucket_id, name) values ('avatars', '${name}')`);
+  await insert('authenticated', A, `${A}/avatar.jpg`);
+  // Pas dans le dossier de quelqu'un d'autre, ni sous un autre nom.
+  await assert.rejects(insert('authenticated', A, `${B}/avatar.jpg`), /row-level security/);
+  await assert.rejects(insert('authenticated', A, `${A}/autre.jpg`), /row-level security/);
+  await assert.rejects(insert('anon', null, `${A}/avatar.jpg`), /(row-level security|permission denied)/);
+  await db.exec(`reset role; insert into storage.objects (bucket_id, name) values ('avatars', '${B}/avatar.jpg')`);
+  // Chacun ne voit que la sienne ; un visiteur sans compte n'en voit aucune.
+  assert.deepEqual((await as('authenticated', A, "select name from storage.objects where bucket_id = 'avatars'")).rows.map((r) => r.name), [`${A}/avatar.jpg`]);
+  assert.equal((await as('anon', null, "select name from storage.objects where bucket_id = 'avatars'")).rows.length, 0);
+  // Retirer : la sienne seulement.
+  await as('authenticated', A, `delete from storage.objects where bucket_id = 'avatars' and name = '${B}/avatar.jpg'`);
+  await db.exec('reset role');
+  assert.equal((await db.query("select count(*)::int as n from storage.objects where bucket_id = 'avatars'")).rows[0].n, 2);
+  await as('authenticated', A, `delete from storage.objects where bucket_id = 'avatars' and name = '${A}/avatar.jpg'`);
+  await db.exec('reset role');
+  assert.equal((await db.query("select count(*)::int as n from storage.objects where bucket_id = 'avatars'")).rows[0].n, 1);
+  // Le dossier est privé, limité à 2 Mo et aux images.
+  const bucket = (await db.query("select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'avatars'")).rows[0];
+  assert.equal(bucket.public, false);
+  assert.equal(Number(bucket.file_size_limit), 2097152);
+  assert.ok(bucket.allowed_mime_types.every((m) => m.startsWith('image/')));
 });

@@ -17,6 +17,7 @@ import { Loading } from '@/ui/Loading';
 import { NameForm } from '@/ui/NameForm';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead, sheetText } from '@/ui/SheetHead';
+import { ProfilePhoto } from '@/ui/ProfilePhoto';
 import { Tabbar, useTabbarSpace } from '@/ui/Tabbar';
 import { colors, fonts } from '@/ui/theme';
 
@@ -43,9 +44,7 @@ function Parametres() {
 
         {me.session ? (
           <View style={[styles.card, styles.identity]}>
-            <View style={styles.avatar}>
-              {name ? <Text style={styles.initials}>{initials(name)}</Text> : <Icon name="user" size={28} />}
-            </View>
+            <ProfilePhoto initials={name ? initials(name) : undefined} />
             <View style={{ flex: 1 }}>
               <Text style={styles.name}>{name || 'Ton prénom'}</Text>
               <Text style={styles.muted}>{accountLabel(me.session)}</Text>

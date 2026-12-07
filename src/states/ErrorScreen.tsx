@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
+import { SUPPORT } from '@/data/support';
 import { Btn } from '@/ui/Btn';
 import { Mascot } from '@/ui/Mascot';
 import { Screen } from '@/ui/Onboarding';
@@ -26,7 +27,7 @@ export function ErrorScreen({ code, onRetry }: { code: string; onRetry: () => vo
       <View style={{ gap: 6 }}>
         <Toast message={toast.message} />
         <Btn label="Réessayer" icon="refresh" block onPress={onRetry} />
-        <Btn label="Signaler le problème" kind="ghost" block onPress={() => toast.show('Mode test : rien n’est envoyé. Note le code affiché.')} />
+        <Btn label="Signaler le problème" kind="ghost" block onPress={() => Linking.openURL(`mailto:${SUPPORT.email}?subject=${encodeURIComponent('Problème dans PorcHub')}&body=${encodeURIComponent(`Code : ${code}\n\nCe que je faisais :`)}`).catch(() => toast.show(`Écris-nous à ${SUPPORT.email} en indiquant le code ${code}.`))} />
       </View>
     </Screen>
   );

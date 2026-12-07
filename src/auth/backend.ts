@@ -7,6 +7,7 @@
  * Voir supabase/functions/compte et la migration 20261206000000_connexion_numero.sql.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { avatarStore } from '@/lib/avatarStore';
 import { videoStore } from '@/lib/videoStore';
 import { deviceSecret } from './secret';
 
@@ -207,6 +208,8 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
             const removed = await store.remove(names.map((name) => `${id}/${name}`));
             if (removed) return fail(removed as Failure);
           }
+          // La photo de profil non plus ne part pas toute seule avec le compte (absente : rien à faire).
+          await avatarStore(client).remove().catch(() => null);
         }
         const { error } = await client.rpc('delete_my_account');
         if (error) return fail(error);

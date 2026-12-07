@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { StyleSheet, Text, View } from 'react-native';
 import { useMe } from '@/state/me';
@@ -17,7 +18,14 @@ export default function Splash() {
   const { onboarded, ready } = usePreferences();
   const { me, ready: meReady } = useMe();
   // Compte obligatoire : la connexion d'abord, puis la présentation (première fois) ou l'accueil.
+  // Déjà connecté et présentation vue : pas d'écran « Commencer », on entre directement dans l'app.
+  const back = ready && meReady && Boolean(me.session) && onboarded;
+  useEffect(() => {
+    if (back) router.replace('/accueil');
+  }, [back]);
   const start = () => router[me.session && onboarded ? 'replace' : 'push'](!me.session ? '/connexion' : onboarded ? '/accueil' : '/onboarding/valeur');
+  // Pendant la redirection : seulement le fond, sans refaire apparaître le logo ni le bouton.
+  if (back) return <Screen background={colors.brun}><StatusBar style="light" /></Screen>;
   return (
     <Screen background={colors.brun}>
       <StatusBar style="light" />

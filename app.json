@@ -63,7 +63,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "PorcHub accède à tes vidéos pour que tu puisses en choisir une.",
+          "photosPermission": "PorcHub accède à tes photos et vidéos pour que tu puisses choisir ta photo de profil ou la vidéo de ton spot.",
           "cameraPermission": "PorcHub utilise la caméra pour filmer la vidéo de ton spot.",
           "microphonePermission": "PorcHub utilise le micro pour le son de la vidéo de ton spot."
         }

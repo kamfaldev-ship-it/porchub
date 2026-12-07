@@ -66,6 +66,18 @@ export function fakeSupabase() {
       res.writeHead(200, { ...headers, 'content-type': found.type, 'content-length': found.bytes.length });
       return res.end(found.bytes);
     }
+    // Photos de profil : dossier « avatars », un fichier par personne.
+    const avatarUpload = '/storage/v1/object/avatars/';
+    if (url.pathname.startsWith(avatarUpload) && req.method === 'POST') {
+      const path = url.pathname.slice(avatarUpload.length);
+      db.files.set(`avatars/${path}`, { bytes, type: req.headers['content-type'] });
+      return send(200, { Key: `avatars/${path}`, Id: path });
+    }
+    const avatarSign = '/storage/v1/object/sign/avatars/';
+    if (url.pathname.startsWith(avatarSign) && req.method === 'POST') {
+      const path = url.pathname.slice(avatarSign.length);
+      return db.files.has(`avatars/${path}`) ? send(200, { signedURL: `/object/sign/videos/avatars/${path}?token=robot` }) : send(400, { error: 'Object not found' });
+    }
     const uploadPath = '/storage/v1/object/videos/';
     if (url.pathname.startsWith(uploadPath) && req.method === 'POST') {
       const path = url.pathname.slice(uploadPath.length);
@@ -75,6 +87,8 @@ export function fakeSupabase() {
     const raw = bytes.toString();
     const body = raw ? JSON.parse(raw) : {};
     if (url.pathname === '/storage/v1/object/sign/videos') return send(200, body.paths.map((path) => (db.files.has(path) ? { path, signedURL: `/object/sign/videos/${path}?token=robot`, error: null } : { path, signedURL: null, error: 'absent' })));
+    if (url.pathname === '/storage/v1/object/list/avatars') return send(200, [...db.files.keys()].filter((k) => k.startsWith(`avatars/${body.prefix}/`)).map((k) => ({ name: k.slice(`avatars/${body.prefix}/`.length) })));
+    if (url.pathname === '/storage/v1/object/avatars' && req.method === 'DELETE') { body.prefixes.forEach((k) => db.files.delete(`avatars/${k}`)); return send(200, []); }
     if (url.pathname === '/storage/v1/object/list/videos') return send(200, [...db.files.keys()].filter((k) => k.startsWith(`${body.prefix}/`)).map((k) => ({ name: k.slice(body.prefix.length + 1) })));
     if (url.pathname === '/storage/v1/object/videos' && req.method === 'DELETE') { body.prefixes.forEach((k) => db.files.delete(k)); return send(200, []); }
     const phone = body.phone?.replace('+', '');

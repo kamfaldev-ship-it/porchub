@@ -21,5 +21,15 @@ export function parseConfig(url?: string, key?: string): Config | null {
   return { url: u, key: k };
 }
 
+/** Vraie version (App Store, TestFlight) sans serveur relié : on refuse de fonctionner avec de fausses données. */
+export const releaseWithoutServer = () => typeof __DEV__ !== 'undefined' && !__DEV__ && !readConfigSafe();
+function readConfigSafe() {
+  try {
+    return readConfig();
+  } catch {
+    return null;
+  }
+}
+
 // Écrites en toutes lettres : Expo ne remplace que ces expressions exactes.
 export const readConfig = () => parseConfig(process.env.EXPO_PUBLIC_SUPABASE_URL, process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);

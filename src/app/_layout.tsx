@@ -5,9 +5,11 @@ import { ErrorBoundaryProps, Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthSync } from '@/auth';
 import { LoginGate } from '@/auth/LoginGate';
+import { releaseWithoutServer } from '@/lib/config';
 import { AccountSync } from '@/state/AccountSync';
 import { AlertsProvider } from '@/state/alerts';
 import { MeProvider } from '@/state/me';
@@ -19,6 +21,8 @@ import { VendorProvider } from '@/state/vendor';
 import { errorCode, ErrorScreen } from '@/states/ErrorScreen';
 import { OfflineGate } from '@/states/Offline';
 import { LaunchSplash } from '@/ui/LaunchSplash';
+import { Mascot } from '@/ui/Mascot';
+import { colors, fonts } from '@/ui/theme';
 import { useReducedMotion } from '@/ui/motion';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -44,6 +48,17 @@ export default function RootLayout() {
   }, [loaded, error]);
 
   if (!loaded && !error) return null;
+
+  // Une vraie version sans serveur relié (build mal configuré) ne doit jamais tourner avec de fausses données.
+  if (releaseWithoutServer()) {
+    return (
+      <View style={blocked.root}>
+        <Mascot mood="triste" size={150} />
+        <Text accessibilityRole="header" style={blocked.title}>Version mal configurée</Text>
+        <Text style={blocked.text}>Cette version de PorcHub n’est pas reliée au serveur. Installe la dernière version, ou écris-nous à kamfal.dev@gmail.com.</Text>
+      </View>
+    );
+  }
 
   return (
     <PreferencesProvider>
@@ -75,3 +90,9 @@ export default function RootLayout() {
     </PreferencesProvider>
   );
 }
+
+const blocked = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.creme, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
+  title: { fontFamily: fonts.display, fontSize: 26, color: colors.brun, textAlign: 'center' },
+  text: { fontFamily: fonts.text, fontSize: 16, lineHeight: 23, color: colors.brunDoux, textAlign: 'center' },
+});

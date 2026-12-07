@@ -9,6 +9,7 @@ import { goTo } from '@/nav';
 import { useMe } from '@/state/me';
 import { useSpaceState } from '@/state/space';
 import { Btn } from '@/ui/Btn';
+import { ProfilePhoto } from '@/ui/ProfilePhoto';
 import { Sheet } from '@/ui/Sheet';
 import { SheetHead, sheetText } from '@/ui/SheetHead';
 import { colors, fonts } from '@/ui/theme';
@@ -34,9 +35,7 @@ function Compte({ space }: { space: VendorSpace }) {
   return (
     <VendorPage title="Compte" tab="Compte">
       <View style={styles.who}>
-        <View style={styles.avatar}>
-          <Text style={styles.initials}>{initials(space.spot.name)}</Text>
-        </View>
+        <ProfilePhoto initials={initials(space.spot.name)} size={64} />
         <View style={{ flex: 1 }}>
           <Text style={styles.name}>{space.spot.name}</Text>
           {me.session && <Text style={styles.phone}>{accountLabel(me.session)}</Text>}
