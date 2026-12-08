@@ -781,7 +781,10 @@ test('utilisateurs : numéro sur motif journalisé, avertissement, suspension et
   await assert.rejects(as('authenticated', B, publish(5)), /Compte suspendu/);
   await assert.rejects(as('authenticated', B, `insert into public.reports (spot_id, reason) values ('${AWA}', 'Adresse fausse')`), /Compte suspendu/);
   await call(BOSS, `public.admin_suspend_user('${A}', 'Fausse fiche')`);
-  await assert.rejects(as('authenticated', A, `select public.vendor_save_phone('')`), /Compte suspendu/);
+  // Suspendre un vendeur retire aussi sa fiche de la carte ; il voit le motif sur sa fiche.
+  assert.deepEqual((await db.query(`select published, suspended_at is not null as suspendu, refusal from public.spots where owner_id = '${A}'`)).rows,
+    [{ published: false, suspendu: true, refusal: 'Compte suspendu par l’équipe PorcHub : Fausse fiche' }]);
+  await assert.rejects(as('authenticated', A, `select public.vendor_save_phone('')`), /Spot pas encore en ligne/);
   await upload(as, A, file(A));
   await assert.rejects(add(as, A, file(A)), /Compte suspendu/);
   assert.equal((await call(READ, `public.admin_user('${B}')`)).suspended, true);
@@ -1055,11 +1058,17 @@ test('push clients : nouveau spot dans ma commune, nouvelle vidéo et suspension
   await db.exec(`insert into auth.users (id) values ('00000000-0000-0000-0000-0000000000c0') on conflict do nothing`);
   const C = '00000000-0000-0000-0000-0000000000c0';
   await as('authenticated', C, `select public.register_push_token('${TC}', 'android', 'Yopougon-ailleurs', true)`);
+  // D n'a choisi aucune commune : il reçoit la version « pas loin de chez toi ».
+  const D = '00000000-0000-0000-0000-0000000000d0';
+  await db.exec(`insert into auth.users (id) values ('${D}') on conflict do nothing`);
+  await as('authenticated', D, `select public.register_push_token('ExponentPushToken[sanscommunesanscommune1]', 'ios', '', true)`);
 
   // Première mise en ligne : seuls les téléphones de la commune (pas le vendeur) reçoivent « nouveau spot ».
   await db.exec(`update public.spots set published = true where id = '${AWA}'`);
   let rows = await outbox();
-  assert.deepEqual(rows.map((r) => [r.user_id, r.title]), [[A, 'Ton spot est en ligne'], [B, `Nouveau spot à ${commune}`]]);
+  assert.deepEqual(rows.map((r) => [r.user_id, r.title]), [[A, 'Ton spot est en ligne'], [B, 'Nouveau : ' + (await db.query(`select name from public.spots where id='${AWA}'`)).rows[0].name], [D, 'Nouveau : ' + (await db.query(`select name from public.spots where id='${AWA}'`)).rows[0].name]]);
+  assert.match(rows[1].body, /dans ta commune/);
+  assert.match(rows[2].body, /pas loin de chez toi/);
   await db.exec('delete from public.push_outbox');
 
   // Remise en ligne plus tard : pas de nouvelle annonce aux clients.
