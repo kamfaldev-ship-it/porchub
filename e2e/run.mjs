@@ -6,14 +6,40 @@ import { serve } from './serve.mjs';
 
 // ROBOT=store : captures des fiches stores, au format exact de l'iPhone (393 x 764 points, x3), avec des données
 // présentables (adresses et nom de spot), dans e2e/captures-store/. Puis `node e2e/store-visuels.mjs`.
-const STORE = process.env.ROBOT === 'store';
-const SIZES = STORE ? { standard: { width: 393, height: 764 } } : { standard: { width: 390, height: 844 }, petit: { width: 320, height: 568 } };
-const DIR = STORE ? 'e2e/captures-store' : 'e2e/captures';
+// ROBOT=flyer : captures pour les flyers et affiches, exactement à la taille d'un iPhone (393 x 852 points, x3) avec
+// la marge de la barre d'état et du bandeau du bas (54 et 34 points), dans e2e/captures-flyer/. Mêmes données
+// présentables que le mode store ; la maquette d'iPhone (flyer/gen.py, iphone()) ajoute l'heure et l'îlot.
+const FLYER = process.env.ROBOT === 'flyer';
+const STORE = process.env.ROBOT === 'store' || FLYER;
+const SIZES = FLYER ? { standard: { width: 393, height: 852 } } : STORE ? { standard: { width: 393, height: 764 } } : { standard: { width: 390, height: 844 }, petit: { width: 320, height: 568 } };
+const DIR = FLYER ? 'e2e/captures-flyer' : STORE ? 'e2e/captures-store' : 'e2e/captures';
 const SCALE = STORE ? { deviceScaleFactor: 3 } : {};
 const VENDOR = STORE ? 'Chez Mama Adjoua' : 'Lounge du Robot';
 const RUES = ['Rue des Jardins', 'Boulevard de la Paix', 'Rue du Marché', 'Avenue des Cocotiers', 'Rue de la Pharmacie', 'Carrefour de la Gare'];
 /** En mode store seulement : les adresses provisoires du faux serveur deviennent des rues présentables. */
-const presentable = async (context) => STORE && context.route(/\/rest\/v1\/spots/, async (r) => {
+const presentable = async (context) => {
+  // Sans iPhone, la version web n'a pas de zone sûre : on la simule (Chrome sait le faire).
+  if (FLYER) {
+    // Posé avant la première navigation : l'application lit la zone sûre au chargement.
+    const nouvelle = context.newPage.bind(context);
+    // L'application web ne lit pas la zone sûre : on décale toute l'application de 54 points vers le bas (la barre d'état
+    // de la maquette d'iPhone occupe cette bande), ce qui donne la même mise en page que sur un vrai iPhone.
+    context.newPage = async () => {
+      const p = await nouvelle();
+      await p.addInitScript(() => {
+        const pose = () => {
+          const css = document.createElement('style');
+          css.textContent = 'html,body{background:#FBF7EF !important} #root{position:absolute !important;left:0;right:0;top:54px;bottom:0;height:auto !important}';
+          (document.head || document.documentElement).appendChild(css);
+        };
+        if (document.head || document.documentElement) pose(); else document.addEventListener('DOMContentLoaded', pose);
+      });
+      return p;
+    };
+  }
+  return presentableRoutes(context);
+};
+const presentableRoutes = async (context) => STORE && context.route(/\/rest\/v1\/spots/, async (r) => {
   const res = await r.fetch();
   let i = 0;
   return r.fulfill({ response: res, body: (await res.text()).replace(/\[ADRESSE\], /g, () => `${RUES[i++ % RUES.length]}, `) });
