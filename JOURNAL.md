@@ -526,3 +526,8 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
 - Flyers : `flyer/lot3.py` puis `flyer/export3.sh [n]` -> `flyer/lot3/` (PDF imprimeur + PNG 300 dpi). (1) Il est 22 h : carte + liste ; (2) Regarde avant de goûter : fiche + horaires et menu ; (3) Cinq étoiles ? : note par critère + merci ; (4) Chaque casquette : légende + carte ; (5) vendeurs : statistiques, ma fiche, menu et prix.
 - Retouches sur la fiche (la capture de test a une zone vidéo vide et « [ADRESSE] ») : photo d'un plat à la place de la vidéo, boutons ronds redessinés, adresse remplacée par « Cocody ». Les autres écrans sont tels quels (avis d'exemple, « Chez Tantie Awa » fictif).
 - Les 5 QR relus par jsQR : tous mènent à porchub.kamfal.workers.dev.
+
+## 2026-12-08 · Suspendre un vendeur retire ses fiches de la carte
+- **Bug :** « Suspendre le compte » (admin) ne changeait que `profiles.suspended_at` ; les fiches du vendeur restaient `published`, donc visibles sur la carte et la liste, affichées « fermé ». Seul « Suspendre le restaurant » (`admin_suspend_spot`) les masquait.
+- **Correctif :** migration `20261208000100_suspension_vendeur_retire_fiches.sql` : `admin_suspend_user` passe aussi ses fiches en `published = false` + `suspended_at`, et un rattrapage traite les vendeurs déjà suspendus. Réactiver le compte ne republie rien : l'équipe revalide chaque fiche (`admin_validate_spot`).
+- **À savoir :** la migration est à coller dans Supabase › SQL Editor du projet `gljlqmjtzhpegqmoqzpj` (le Chrome de la session était connecté à un autre compte Supabase). Aucun nouveau build de l'app n'est nécessaire.
