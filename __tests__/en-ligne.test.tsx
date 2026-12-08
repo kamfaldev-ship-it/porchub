@@ -20,7 +20,7 @@ const online = (fakes: Fakes = {}) => {
   const remote = server();
   jest.replaceProperty(remote, 'online', true);
   const all: Fakes = {
-    spots: async () => undefined, spotReviews: async () => [zoe], myReviews: async () => [], blocks: async () => [], library: async () => null,
+    spots: async () => SPOTS, spotReviews: async () => [zoe], myReviews: async () => [], blocks: async () => [], library: async () => null,
     saveLibrary: async () => true, saveReview: async () => ({ ok: true }), deleteReview: async () => ({ ok: true }), report: async () => ({ ok: true }), block: async () => true, unblock: async () => true,
     ...fakes,
   };
@@ -44,6 +44,20 @@ test('les spots du serveur remplacent ceux intégrés et sont gardés pour plus 
   expect(sees('1 spot · Cocody')).toBe(true);
   expect(sees('Nom venu du serveur')).toBe(true);
   expect(await AsyncStorage.getItem('porchub.spots.v1')).toContain('Nom venu du serveur');
+});
+
+test('un serveur sans aucun spot publié vide la carte et le cache du téléphone (plus de spots fantômes)', async () => {
+  online({ spots: async () => [] });
+  await start('/liste');
+  expect(sees('Chez Tantie Awa')).toBe(false);
+  expect(sees('Nom venu du serveur')).toBe(false);
+  expect(await AsyncStorage.getItem('porchub.spots.v1')).toBe('[]');
+});
+
+test('un serveur qui ne répond pas ne montre jamais les spots d’essai intégrés', async () => {
+  online({ spots: async () => undefined });
+  await start('/liste');
+  expect(sees('Chez Tantie Awa')).toBe(false);
 });
 
 test('fiche : les vrais avis s’affichent avant les exemples, qui sont signalés comme tels', async () => {

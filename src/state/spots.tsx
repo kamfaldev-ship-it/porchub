@@ -19,14 +19,16 @@ const Ctx = createContext<Value | null>(null);
 
 /**
  * Les spots du serveur, gardés sur le téléphone pour le prochain lancement.
- * Tant qu'aucun n'est disponible, les spots d'essai intégrés s'affichent (à retirer avant la publication).
+ * Avec un serveur, on n'affiche jamais les spots d'essai intégrés : une liste vide du serveur
+ * (tous les spots retirés ou suspendus) vide aussi la carte et le cache du téléphone.
+ * Les spots d'essai ne servent que sans serveur (développement hors ligne).
  */
 export function SpotsProvider({ children }: { children: ReactNode }) {
-  const [spots, setSpots] = useState(SPOTS);
+  const [spots, setSpots] = useState<Spot[]>(() => (server().online ? [] : SPOTS));
 
   const refresh = useCallback(async () => {
     const list = await server().spots();
-    if (!list?.length) return;
+    if (!list) return; // le serveur ne répond pas : on garde ce qu'on a
     setSpots(list);
     AsyncStorage.setItem(KEY, JSON.stringify(list)).catch(() => {});
   }, []);
