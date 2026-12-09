@@ -373,7 +373,7 @@ async function carte(page, { button, at, shot, label }) {
       check(!(x.x < y.x + y.width && y.x < x.x + x.width && x.y < y.y + y.height && y.y < x.y + x.height), `« ${a} » chevauche « ${b} »`);
 
   // Cocody pour la suite.
-  await page.evaluate(() => localStorage.setItem('porchub.preferences.v1', '{"commune":"Cocody","onboarded":true}'));
+  await page.evaluate(() => localStorage.setItem('porchub.preferences.v1', '{"commune":"Cocody","communeChosen":true,"onboarded":true}'));
   await page.reload();
   await button('Voir Chez Tantie Awa').waitFor();
   await page.waitForTimeout(900);

@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { usePreferences } from '@/state/preferences';
 import { Btn } from '@/ui/Btn';
 import { Mascot } from '@/ui/Mascot';
 import { Dots, Screen, text } from '@/ui/Onboarding';
@@ -8,12 +7,8 @@ import { colors, fonts } from '@/ui/theme';
 
 /** 02 · Proposition de valeur */
 export default function Valeur() {
-  const { update } = usePreferences();
-  const skip = () => {
-    update({ onboarded: true });
-    if (router.canDismiss()) router.dismissAll();
-    router.replace('/accueil');
-  };
+  // « Passer » saute l'explication de la position, pas le choix de la commune : il est obligatoire.
+  const skip = () => router.push('/onboarding/commune');
   return (
     <Screen>
       <Pressable accessibilityRole="button" accessibilityLabel="Passer" onPress={skip} style={styles.skip}>

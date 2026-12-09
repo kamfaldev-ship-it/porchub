@@ -60,9 +60,9 @@ async function snapshot(owner: string, spotName: (id: string) => string): Promis
 
 export function AlertsProvider({ children }: { children: ReactNode }) {
   const { me, ready } = useMe();
-  const { commune: chosen, onboarded } = usePreferences();
-  // Tant que la personne n'a pas fini l'inscription, « Cocody » n'est qu'une valeur par défaut : on n'envoie aucune commune.
-  const commune = onboarded ? chosen : '';
+  const { commune: chosen, communeChosen } = usePreferences();
+  // Tant que la commune n'est pas choisie, « Cocody » n'est qu'une valeur par défaut : on n'envoie aucune commune.
+  const commune = communeChosen ? chosen : '';
   const [favsOn, setFavsOn] = useState<{ owner: string; on: boolean } | null>(null);
   const owner = ready ? me.session : null;
   const { spots, refresh } = useSpots();

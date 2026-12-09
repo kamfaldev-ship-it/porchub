@@ -36,7 +36,7 @@ test('05 : le spot le plus proche de la commune est proposé', async () => {
 });
 
 test('05 : la carte se centre sur la commune enregistrée', async () => {
-  await AsyncStorage.setItem('porchub.preferences.v1', '{"commune":"Marcory","onboarded":true}');
+  await AsyncStorage.setItem('porchub.preferences.v1', '{"commune":"Marcory","communeChosen":true,"onboarded":true}');
   await start();
   expect(screen.getByRole('button', { name: 'Voir Nanan Lounge' })).toBeTruthy();
 });

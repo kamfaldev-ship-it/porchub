@@ -25,12 +25,18 @@ test('parcours complet : splash → valeur → localisation → commune → accu
   await tap('Activer ma position');
   expect(ask).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
+  // La commune est obligatoire : rien n'est présélectionné et « C'est parti » reste bloqué.
+  expect(screen.getByRole('button', { name: 'Cocody' })).not.toBeSelected();
+  expect(screen.getByRole('button', { name: "C'est parti" })).toBeDisabled();
+  await tap("C'est parti");
+  expect(screen).toHavePathname('/onboarding/commune');
+  expect(screen.getByText('Choisis ta commune pour continuer.')).toBeTruthy();
   await tap('Marcory');
   expect(screen.getByRole('button', { name: 'Marcory' })).toBeSelected();
   expect(screen.getByRole('button', { name: 'Cocody' })).not.toBeSelected();
   await tap("C'est parti");
   expect(screen).toHavePathname('/accueil');
-  expect(JSON.parse((await AsyncStorage.getItem('porchub.preferences.v1'))!)).toEqual({ commune: 'Marcory', onboarded: true });
+  expect(JSON.parse((await AsyncStorage.getItem('porchub.preferences.v1'))!)).toEqual({ commune: 'Marcory', communeChosen: true, onboarded: true });
 });
 
 test('« Plus tard » ne demande pas la position', async () => {
@@ -62,10 +68,13 @@ test('les boutons Retour reviennent à l’écran précédent', async () => {
   expect(screen).toHavePathname('/onboarding/valeur');
 });
 
-test('« Passer » mène à l’accueil, puis le relancement entre directement dans l’app', async () => {
+test('« Passer » saute la position mais pas la commune ; ensuite le relancement entre directement dans l’app', async () => {
   await start();
   await tap('Commencer');
   await tap('Passer');
+  expect(screen).toHavePathname('/onboarding/commune');
+  await tap('Yopougon');
+  await tap("C'est parti");
   expect(screen).toHavePathname('/accueil');
   await screen.unmount();
   await start();
@@ -74,14 +83,17 @@ test('« Passer » mène à l’accueil, puis le relancement entre directement d
 });
 
 test('des préférences abîmées reviennent aux valeurs par défaut', () => {
-  const defaults = { commune: 'Cocody', onboarded: false };
+  const defaults = { commune: 'Cocody', communeChosen: false, onboarded: false };
   expect(parsePreferences('{oups')).toEqual(defaults);
   expect(parsePreferences('{"commune":"Paris","onboarded":"oui"}')).toEqual(defaults);
   expect(parsePreferences(null)).toEqual(defaults);
+  // Une présentation « passée » avant que la commune soit obligatoire : la commune sera redemandée.
+  expect(parsePreferences('{"commune":"Cocody","onboarded":true}')).toEqual(defaults);
+  expect(parsePreferences('{"commune":"Marcory","communeChosen":true,"onboarded":true}')).toEqual({ commune: 'Marcory', communeChosen: true, onboarded: true });
 });
 
 test('déjà connecté et présentation vue : le lancement mène directement à l’accueil, sans bouton « Commencer »', async () => {
-  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Cocody', onboarded: true }));
+  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Cocody', communeChosen: true, onboarded: true }));
   await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify({ session: '0700000101', names: { '0700000101': 'Aya' } }));
   await start();
   await waitFor(() => expect(screen).toHavePathname('/accueil'));
