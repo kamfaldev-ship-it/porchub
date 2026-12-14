@@ -6,6 +6,11 @@ import { parsePreferences } from '@/state/preferences';
 jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: jest.fn() }));
 
 const ask = Location.requestForegroundPermissionsAsync as jest.Mock;
+const alerts = (global as any).mockAlerts;
+const alertSettings = async () => {
+  const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith('porchub.alertes.v1.'));
+  return keys.length ? JSON.parse((await AsyncStorage.getItem(keys[0]))!) : null;
+};
 const start = async () => { await renderRouter('src/app', { initialUrl: '/' }); };
 const tap = async (name: string) => {
   const target = await screen.findByRole('button', { name });
@@ -15,16 +20,23 @@ const tap = async (name: string) => {
 beforeEach(async () => {
   await AsyncStorage.clear();
   ask.mockReset().mockResolvedValue({ status: 'granted' });
+  Object.assign(alerts, { permission: { granted: false }, answer: { granted: true }, shown: [], channels: [], last: null });
 });
 
-test('parcours complet : splash → valeur → localisation → commune → accueil, et le choix est gardé', async () => {
+test('parcours complet : splash → valeur → localisation → notifications → commune → accueil, et les choix sont gardés', async () => {
   await start();
   await tap('Commencer');
   expect(screen).toHavePathname('/onboarding/valeur');
   await tap('Suivant');
   await tap('Activer ma position');
   expect(ask).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(screen).toHavePathname('/onboarding/notifications'));
+  await tap('Activer les notifications');
   await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
+  // L'autorisation du téléphone est demandée tout de suite, et les alertes sont allumées.
+  expect(alerts.permission).toEqual({ granted: true });
+  expect(alerts.shown.map((c: any) => c.title)).toEqual(['Alertes activées']);
+  expect(await alertSettings()).toMatchObject({ on: true });
   // La commune est obligatoire : rien n'est présélectionné et « C'est parti » reste bloqué.
   expect(screen.getByRole('button', { name: 'Cocody' })).not.toBeSelected();
   expect(screen.getByRole('button', { name: "C'est parti" })).toBeDisabled();
@@ -45,7 +57,42 @@ test('« Plus tard » ne demande pas la position', async () => {
   await tap('Suivant');
   await tap('Plus tard');
   expect(ask).not.toHaveBeenCalled();
+  expect(screen).toHavePathname('/onboarding/notifications');
+});
+
+test('« Pas maintenant » ne demande pas l’autorisation des notifications', async () => {
+  await start();
+  await tap('Commencer');
+  await tap('Suivant');
+  await tap('Plus tard');
+  await tap('Pas maintenant');
   expect(screen).toHavePathname('/onboarding/commune');
+  expect(alerts.permission).toEqual({ granted: false });
+  expect(alerts.shown).toEqual([]);
+  expect(await alertSettings()).toBeNull();
+});
+
+test('notifications refusées par le téléphone : le parcours continue', async () => {
+  alerts.answer = { granted: false };
+  await start();
+  await tap('Commencer');
+  await tap('Suivant');
+  await tap('Plus tard');
+  await tap('Activer les notifications');
+  await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
+  expect(alerts.shown).toEqual([]);
+});
+
+test('téléphone qui autorise déjà les notifications : allumées d’office, l’étape est sautée', async () => {
+  alerts.permission = { granted: true };
+  await start();
+  await tap('Commencer');
+  await tap('Suivant');
+  await tap('Plus tard');
+  await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
+  expect(await alertSettings()).toMatchObject({ on: true });
+  // Allumées sans bruit : pas d'alerte « Alertes activées ».
+  expect(alerts.shown).toEqual([]);
 });
 
 test('une erreur de localisation ne bloque pas le parcours', async () => {
@@ -54,7 +101,7 @@ test('une erreur de localisation ne bloque pas le parcours', async () => {
   await tap('Commencer');
   await tap('Suivant');
   await tap('Activer ma position');
-  await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
+  await waitFor(() => expect(screen).toHavePathname('/onboarding/notifications'));
 });
 
 test('les boutons Retour reviennent à l’écran précédent', async () => {
@@ -62,16 +109,21 @@ test('les boutons Retour reviennent à l’écran précédent', async () => {
   await tap('Commencer');
   await tap('Suivant');
   await tap('Plus tard');
+  await tap('Pas maintenant');
+  await tap('Retour');
+  expect(screen).toHavePathname('/onboarding/notifications');
   await tap('Retour');
   expect(screen).toHavePathname('/onboarding/localisation');
   await tap('Retour');
   expect(screen).toHavePathname('/onboarding/valeur');
 });
 
-test('« Passer » saute la position mais pas la commune ; ensuite le relancement entre directement dans l’app', async () => {
+test('« Passer » saute la position mais pas les notifications ni la commune ; ensuite le relancement entre directement dans l’app', async () => {
   await start();
   await tap('Commencer');
   await tap('Passer');
+  expect(screen).toHavePathname('/onboarding/notifications');
+  await tap('Pas maintenant');
   expect(screen).toHavePathname('/onboarding/commune');
   await tap('Yopougon');
   await tap("C'est parti");

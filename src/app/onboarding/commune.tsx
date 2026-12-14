@@ -8,7 +8,7 @@ import { Chip } from '@/ui/Chip';
 import { Mascot } from '@/ui/Mascot';
 import { BackButton, Dots, Screen, text } from '@/ui/Onboarding';
 
-/** 04 · Commune */
+/** 04 · Commune (dernière étape de la présentation) */
 export default function ChoixCommune() {
   const { commune, communeChosen, update } = usePreferences();
   const { setPosition } = useSearch();
@@ -35,7 +35,7 @@ export default function ChoixCommune() {
           <Chip key={c} label={c} on={c === pick} onPress={() => setPick(c)} />
         ))}
       </View>
-      <Dots index={2} />
+      <Dots index={3} />
       {!pick && <Text style={[text.body, { fontSize: 14, textAlign: 'center', marginBottom: 8 }]}>Choisis ta commune pour continuer.</Text>}
       <Btn label="C'est parti" block disabled={!pick} onPress={done} />
     </Screen>

@@ -16,6 +16,9 @@ export const alertsSupported = () => true;
 
 export const alertsAllowed = async () => granted(await Notifications.getPermissionsAsync());
 
+/** Sans choix de la personne, les alertes s'allument d'office quand le téléphone les autorise déjà (Android 12 et avant, autorisation déjà donnée). */
+export const alertsOnByDefault = alertsAllowed;
+
 export async function askAlerts() {
   // Android 13 n'affiche la demande d'autorisation qu'une fois un canal créé.
   if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync(CHANNEL, { name: 'Alertes', importance: AndroidImportance.HIGH });

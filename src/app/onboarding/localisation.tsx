@@ -12,7 +12,7 @@ import { colors } from '@/ui/theme';
 export default function Localisation() {
   const [asking, setAsking] = useState(false);
   const busy = useRef(false); // bloque le double toucher avant le nouveau rendu
-  const next = () => router.push('/onboarding/commune');
+  const next = () => router.push('/onboarding/notifications');
 
   const ask = async () => {
     if (busy.current) return;
@@ -21,7 +21,7 @@ export default function Localisation() {
     try {
       await Location.requestForegroundPermissionsAsync();
     } catch {
-      // La position est facultative : on continue avec le choix de la commune.
+      // La position est facultative : on continue avec les notifications.
     } finally {
       busy.current = false;
       setAsking(false);

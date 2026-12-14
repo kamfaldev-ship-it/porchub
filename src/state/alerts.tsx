@@ -5,7 +5,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, u
 import { AppState } from 'react-native';
 import { AlertTarget, Memory, newAlerts, parseSettings, parseTarget, Snapshot } from '@/data/alerts';
 import { server } from '@/data/server';
-import { alertsAllowed, alertsSupported, askAlerts, onAlertOpened, showAlert } from '@/lib/alerts';
+import { alertsAllowed, alertsOnByDefault, alertsSupported, askAlerts, onAlertOpened, showAlert } from '@/lib/alerts';
 import { registerPush, unregisterPush } from '@/lib/push';
 import { useMe } from './me';
 import { usePreferences } from './preferences';
@@ -83,9 +83,13 @@ export function AlertsProvider({ children }: { children: ReactNode }) {
     if (!owner) return;
     let alive = true;
     void (async () => {
-      const saved = await read(owner);
+      const raw = await AsyncStorage.getItem(key(owner)).catch(() => null);
+      const saved = parseSettings(raw);
+      // Jamais réglé sur ce compte : allumé d'office si le téléphone l'autorise déjà. Un « non » de la personne reste un non.
+      const byDefault = raw === null && (await alertsOnByDefault().catch(() => false));
+      if (byDefault) await write(owner, { on: true, memory: {} });
       // L'autorisation a pu être retirée dans les réglages du téléphone.
-      const allowed = saved.on && (await alertsAllowed().catch(() => false));
+      const allowed = (saved.on || byDefault) && (await alertsAllowed().catch(() => false));
       // Le jeton du téléphone peut changer : on le ré-enregistre à chaque ouverture.
       const favs = (await AsyncStorage.getItem(favKey(owner)).catch(() => null)) !== 'off';
       const registered = allowed && (await registerPush({ commune, favs }));

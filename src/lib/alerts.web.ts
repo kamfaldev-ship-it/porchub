@@ -5,6 +5,9 @@ export const alertsSupported = () => typeof Notification !== 'undefined';
 
 export const alertsAllowed = async () => alertsSupported() && Notification.permission === 'granted';
 
+/** Sur le web (surtout l'administration), rien ne s'allume sans un geste de la personne. */
+export const alertsOnByDefault = async () => false;
+
 export async function askAlerts() {
   if (!alertsSupported()) return false;
   return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted';

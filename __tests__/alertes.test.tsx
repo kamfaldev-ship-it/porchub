@@ -155,6 +155,23 @@ describe('dans l’application', () => {
     expect(shown()).toEqual(['Ta vidéo est publiée']);
   });
 
+  test('jamais réglé et téléphone qui autorise déjà : allumé d’office, sans alerte de confirmation', async () => {
+    mock.permission = { granted: true };
+    await start('/profil');
+    await wait();
+    expect(toggle()).toBeChecked();
+    expect(shown()).toEqual([]);
+    expect(JSON.parse((await AsyncStorage.getItem('porchub.alertes.v1.0700000001'))!)).toMatchObject({ on: true });
+  });
+
+  test('éteint par la personne : reste éteint, même si le téléphone autorise', async () => {
+    await AsyncStorage.setItem('porchub.alertes.v1.0700000001', JSON.stringify({ on: false, memory: {} }));
+    mock.permission = { granted: true };
+    await start('/profil');
+    await wait();
+    expect(toggle()).not.toBeChecked();
+  });
+
   test('autorisation retirée dans les réglages : éteint au redémarrage', async () => {
     await AsyncStorage.setItem('porchub.alertes.v1.0700000001', JSON.stringify({ on: true }));
     await start('/profil');

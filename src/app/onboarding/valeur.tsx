@@ -7,8 +7,8 @@ import { colors, fonts } from '@/ui/theme';
 
 /** 02 · Proposition de valeur */
 export default function Valeur() {
-  // « Passer » saute l'explication de la position, pas le choix de la commune : il est obligatoire.
-  const skip = () => router.push('/onboarding/commune');
+  // « Passer » saute l'explication de la position, pas les choix : les notifications sont proposées, la commune est obligatoire.
+  const skip = () => router.push('/onboarding/notifications');
   return (
     <Screen>
       <Pressable accessibilityRole="button" accessibilityLabel="Passer" onPress={skip} style={styles.skip}>
