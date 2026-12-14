@@ -29,7 +29,7 @@ export default function ChoixCommune() {
         <Mascot mood="clin" size={84} live />
         <Text accessibilityRole="header" style={[text.title, styles.title]}>Tu es dans quelle commune ?</Text>
       </View>
-      <Text style={[text.body, { fontSize: 16, marginBottom: 20 }]}>On commence par là, c'est obligatoire. Tu pourras en changer à tout moment.</Text>
+      <Text style={[text.body, { fontSize: 16, marginBottom: 20 }]}>{"On commence par là, c'est obligatoire. Tu pourras en changer à tout moment."}</Text>
       <View style={styles.chips}>
         {COMMUNES.map((c) => (
           <Chip key={c} label={c} on={c === pick} onPress={() => setPick(c)} />
