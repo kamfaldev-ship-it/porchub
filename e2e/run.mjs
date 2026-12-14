@@ -128,9 +128,10 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
   await button('Suivant').click(); await at('/onboarding/localisation'); await shot('03-localisation');
   await button('Retour').click(); await at('/onboarding/valeur');
   await button('Suivant').click(); await at('/onboarding/localisation');
-  await button('Activer ma position').dblclick(); await at('/onboarding/commune'); await shot('04-commune');
+  await button('Activer ma position').dblclick(); await at('/onboarding/notifications'); await shot('03b-notifications');
   await button('Retour').click(); await at('/onboarding/localisation'); // un double toucher ne doit pas empiler deux écrans
-  await button('Plus tard').click(); await at('/onboarding/commune');
+  await button('Plus tard').click(); await at('/onboarding/notifications');
+  await button('Pas maintenant').click(); await at('/onboarding/commune'); await shot('04-commune');
   for (const c of ['Yopougon', 'Adjamé', 'Port-Bouët', 'Marcory']) await button(c).click();
   const selected = await page.locator('[aria-selected="true"]').allInnerTexts();
   if (selected.join() !== 'Marcory') problems.push(`[${label}] sélection de commune incorrecte : ${selected}`);
@@ -158,7 +159,7 @@ for (const [label, viewport] of process.env.ROBOT === 'admin' ? [] : Object.entr
 
   // Accès direct à un écran du milieu : « Passer » doit fonctionner sans historique.
   await page.goto(`${server.url}/onboarding/valeur`);
-  await button('Passer').click(); await at('/accueil');
+  await button('Passer').click(); await at('/onboarding/notifications');
   await context.close();
   await partage(viewport, label);
   await vendeur(viewport, label);

@@ -23,10 +23,10 @@ export function BackButton({ onPress }: { onPress: () => void }) {
   );
 }
 
-export function Dots({ index }: { index: 0 | 1 | 2 }) {
+export function Dots({ index }: { index: 0 | 1 | 2 | 3 }) {
   return (
-    <View style={styles.dots} accessible accessibilityLabel={`Étape ${index + 1} sur 3`}>
-      {[0, 1, 2].map((i) => (
+    <View style={styles.dots} accessible accessibilityLabel={`Étape ${index + 1} sur 4`}>
+      {[0, 1, 2, 3].map((i) => (
         <View key={i} style={[styles.dot, i === index && styles.dotOn]} />
       ))}
     </View>

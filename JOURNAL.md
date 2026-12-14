@@ -547,3 +547,14 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
 - **Anciens comptes :** `parsePreferences` met `onboarded` à faux si `communeChosen` manque : ceux qui ont déjà passé la présentation la revoient une fois (3 écrans) et choisissent leur commune. Le champ `commune` envoyé pour les notifications est vide tant que `communeChosen` est faux (voir « Notification nouveau restaurant »).
 - **Tests :** `demarrage.test.tsx` (bouton bloqué, « Passer », anciennes préférences) ; fixtures `carte.test.tsx` et `e2e/run.mjs` avec `communeChosen`. Piège : les anciens fixtures `{"commune":…,"onboarded":true}` ne suffisent plus.
 - **À savoir :** changement dans l'app, donc dans le prochain build (version 1.0.1, pas encore envoyée à Apple).
+
+## 2026-12-14 · Notifications proposées pendant la présentation, allumées d'office quand c'est possible
+- **Demande :** que les notifications soient activées par défaut, ou proposées directement pendant la présentation.
+- **Constat :** les alertes étaient éteintes tant que la personne n'allait pas dans le profil (`parseSettings` : `on: false` sans réglage enregistré). iOS, Android 13 et plus, et les navigateurs exigent une autorisation demandée par l'app : impossible de les allumer sans question.
+- **Fait :**
+  - Nouvel écran `src/app/onboarding/notifications.tsx` entre la position et la commune (« Activer les notifications » / « Pas maintenant »). « Activer » appelle `setOn(true)` : demande système, alertes allumées, téléphone enregistré pour le push. Un refus ne bloque pas le parcours (le profil permet de réessayer). « Passer » (présentation) mène maintenant à cet écran, puis à la commune. Points de progression : 4 étapes.
+  - Allumées d'office (`alertsOnByDefault`, `src/state/alerts.tsx`) : si aucun réglage n'est enregistré pour le compte et que le téléphone autorise déjà (Android 12 et avant, autorisation déjà donnée), les alertes s'allument sans bruit. Un « éteint » choisi par la personne reste éteint. Jamais d'office sur le web (l'admin y passe). Dans ce cas l'écran de la présentation est sauté.
+  - Politique de confidentialité (`src/data/legal.ts`) : dit que les alertes peuvent être activées pendant la présentation ou d'office. **À publier** avec `npm run deploy:legal` après la fusion.
+- **Limite :** les comptes qui ont déjà passé la présentation ne voient pas le nouvel écran ; ils restent sur le profil (ou d'office si leur téléphone autorise déjà).
+- **Tests :** `demarrage.test.tsx` (parcours, « Pas maintenant », refus, étape sautée) et `alertes.test.tsx` (allumé d'office, « éteint » respecté) ; robot `e2e/run.mjs` mis à jour (capture `03b-notifications`).
+- **À savoir :** JavaScript seulement (`expo-notifications` est déjà dans le build) : peut partir par EAS Update ou avec le prochain build.
