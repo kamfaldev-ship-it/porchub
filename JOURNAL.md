@@ -558,3 +558,10 @@ Les entrées les plus récentes sont en haut. Aucun mot de passe ni numéro pers
 - **Limite :** les comptes qui ont déjà passé la présentation ne voient pas le nouvel écran ; ils restent sur le profil (ou d'office si leur téléphone autorise déjà).
 - **Tests :** `demarrage.test.tsx` (parcours, « Pas maintenant », refus, étape sautée) et `alertes.test.tsx` (allumé d'office, « éteint » respecté) ; robot `e2e/run.mjs` mis à jour (capture `03b-notifications`).
 - **À savoir :** JavaScript seulement (`expo-notifications` est déjà dans le build) : peut partir par EAS Update ou avec le prochain build.
+
+## 2026-12-15 · Nom d'expéditeur « PorcHub » dans le script d'essai Orange
+- Orange a approuvé le nom d'expéditeur « PorcHub » pour la Côte d'Ivoire. Selon son mail, vers Moov et MTN le nom doit aussi être validé chez ces opérateurs.
+- `scripts/orange-sms.mjs envoyer` n'envoyait aucun `senderName` : il envoie maintenant « PorcHub » par défaut. `ORANGE_SENDER_NAME=AutreNom` le remplace, `ORANGE_SENDER_NAME=` (vide) envoie sans nom. La sortie dit quel expéditeur est parti.
+- Vérifié avec un faux réseau (aucun SMS envoyé) : le corps de la requête contient bien `senderName`.
+- Rappel : l'app n'envoie toujours aucun code (connexion par numéro sans code, décision du 5 décembre) ; `send-sms` reste débranchée. Pour Orange dans la fonction en ligne : secrets `SMS_PROVIDER=orange`, `ORANGE_AUTH`, `ORANGE_SENDER_NAME=PorcHub`, sans `INFOBIP_WHATSAPP_FROM` (sinon WhatsApp passe avant).
+- Orange : pas de SMS entre 22 h et 6 h, 3 SMS par numéro et par 24 h.
