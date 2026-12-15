@@ -4,6 +4,9 @@
  *
  *   node scripts/orange-sms.mjs solde                 jeton + SMS restants (n'envoie rien)
  *   node scripts/orange-sms.mjs envoyer 07XXXXXXXX    envoie UN SMS d'essai à ce numéro (consomme 1 SMS)
+ *
+ * Nom d'expéditeur : « PorcHub » (approuvé par Orange). ORANGE_SENDER_NAME=AutreNom le remplace,
+ * ORANGE_SENDER_NAME= (vide) envoie sans nom. Vers Moov ou MTN, le nom doit aussi être validé chez eux.
  */
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -12,6 +15,7 @@ import { orangeClient, recipient, smsText } from '../supabase/functions/_shared/
 const auth = (await readFile(`${homedir()}/.config/porchub/orange-sms.auth`, 'utf8').catch(() => '')).trim();
 if (!auth) throw new Error('Fichier ~/.config/porchub/orange-sms.auth absent ou vide.');
 const orange = orangeClient(auth);
+const senderName = (process.env.ORANGE_SENDER_NAME ?? 'PorcHub').trim() || undefined;
 const [action, number] = process.argv.slice(2);
 
 if (action === 'solde') {
@@ -22,8 +26,9 @@ if (action === 'solde') {
   const to = recipient(`225${(number ?? '').replace(/\D/g, '')}`);
   if (!to) throw new Error('Donne un numéro ivoirien à 10 chiffres, par exemple 0700000000.');
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  const sent = await orange.send(to, smsText(code));
-  console.log(sent.ok ? `SMS accepté par Orange pour ${to} (code d'essai ${code}). Vérifie sur le téléphone.` : sent.message);
+  const sent = await orange.send(to, smsText(code), senderName);
+  const from = senderName ? `expéditeur « ${senderName} »` : 'sans nom d’expéditeur';
+  console.log(sent.ok ? `SMS accepté par Orange pour ${to}, ${from} (code d'essai ${code}). Vérifie sur le téléphone.` : sent.message);
 } else {
   console.log('Usage : node scripts/orange-sms.mjs solde | envoyer 07XXXXXXXX');
 }
