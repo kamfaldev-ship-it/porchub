@@ -521,8 +521,8 @@ async function fiche(page, { button, at, shot, label }) {
   await button('Utile (12), avis de Aya K.').click();
   check((await button('Utile (13), avis de Aya K.').count()) === 1, 'le vote « Utile » ne compte pas');
   await button('Utile (13), avis de Aya K.').click();
-  await button('Horaires, menu et infos').scrollIntoViewIfNeeded(); await shot('07-fiche-bas');
-  await button('Horaires, menu et infos').click(); await at('/spot/tantie-awa/infos'); await shot('08-infos');
+  await button('Appeler, itinéraire et infos').scrollIntoViewIfNeeded(); await shot('07-fiche-bas');
+  await button('Appeler, itinéraire et infos').click(); await at('/spot/tantie-awa/infos'); await shot('08-infos');
   for (const name of ['Appeler', 'WhatsApp']) { await button(name).click(); check(await sees('Spot de test : aucun numéro pour le moment.'), `pas de message après « ${name} »`); }
   await page.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
   await button('Y aller').click(); await pause();
@@ -916,7 +916,7 @@ async function vendeur(viewport, label) {
   await button('Voir ma fiche').click(); await pause(1500);
   check((await sees(VENDOR)) && (await sees('Pas encore de photo ni de vidéo')), 'la fiche du nouveau spot est incorrecte');
   await shot('v-fiche');
-  await button('Horaires, menu et infos').click(); await pause();
+  await button('Appeler, itinéraire et infos').click(); await pause();
   check(await sees('+225\u00a005\u00a000\u00a000\u00a000\u00a044'), 'le numéro pour les clients manque ou est mal présenté');
   await go('/liste');
   check((await sees(VENDOR)) && (await sees('Nouveau')), 'le spot approuvé manque dans la liste');
@@ -1134,7 +1134,6 @@ async function vendeur(viewport, label) {
     check((await sees('Merci pour ton avis !')) && (await sees('Fermé')), 'le client ne voit pas la réponse ou la fermeture');
     check((await sees('3,5')) && (await page.getByLabel('5 étoiles : 50 %').count()) === 1 && (await page.getByLabel('2 étoiles : 50 %').count()) === 1, 'la note ou la répartition des avis du vrai spot est fausse');
     await shot('v-client-fiche');
-    await button('Horaires, menu et infos').click(); await pause();
     check((await sees('Fermé exceptionnellement')) && (await sees('Côtes grillées')), 'le client ne voit pas la fermeture ou le menu');
     check((await sees('Boissons')) && (await sees('Vody')) && (await sees('33 cl')), 'le client ne voit pas la boisson et son format');
     await shot('v-client-infos');

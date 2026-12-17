@@ -43,6 +43,18 @@ export function parseMenuItems(x: unknown): MenuItem[] {
   });
 }
 
+/** La précision d'un plat du menu, retrouvée par son nom (pour le plat phare). */
+export const noteOf = (spot: Spot, name: string) => menuOf(spot).find((m) => m.name === name && kindOf(m) === 'plat')?.note;
+
+/** Prix moyen d'un plat, arrondi à 50 F : la moyenne des plats du menu (les boissons et accompagnements n'y comptent pas), ou à défaut de la fiche rapide. */
+export function averagePlatPrice(spot: Spot): number | null {
+  const all = menuOf(spot);
+  const plats = all.filter((m) => kindOf(m) === 'plat');
+  const base = plats.length ? plats : spot.dishes;
+  if (base.length === 0) return null;
+  return Math.round(base.reduce((sum, m) => sum + m.price, 0) / base.length / 50) * 50;
+}
+
 /** Les rubriques non vides, dans l'ordre du menu. */
 export const menuSections = (menu: MenuItem[]) =>
   MENU_KINDS.map((kind) => ({ kind, title: MENU_SECTIONS[kind].title, items: menu.filter((m) => kindOf(m) === kind) })).filter((s) => s.items.length > 0);

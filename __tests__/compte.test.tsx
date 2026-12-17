@@ -173,6 +173,50 @@ test('13 → 14 : écrire un avis, puis le publier', async () => {
   expect(screen).toHavePathname('/accueil');
 });
 
+test('16 : un nouveau compte refait la présentation, même sur un téléphone qui l’a déjà vue', async () => {
+  await start('/connexion', guest);
+  // Le téléphone a déjà fini la présentation (autre compte, essai précédent).
+  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Marcory', communeChosen: true, onboarded: true }));
+  await act(async () => { await renderRouter('src/app', { initialUrl: '/connexion' }); });
+  await signInFlow();
+  expect(screen).toHavePathname('/onboarding/valeur');
+  // Si on quitte en route, l'application reprend la présentation au lieu d'entrer directement.
+  expect(JSON.parse((await AsyncStorage.getItem('porchub.preferences.v1'))!)).toMatchObject({ onboarded: false, communeChosen: true });
+});
+
+test('16 : depuis l’écran de lancement, un nouveau compte ne saute pas la présentation', async () => {
+  await start('/', guest);
+  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Marcory', communeChosen: true, onboarded: true }));
+  await act(async () => { await renderRouter('src/app', { initialUrl: '/' }); });
+  await wait(2000);
+  await press('Commencer');
+  expect(screen).toHavePathname('/connexion');
+  await signInFlow();
+  await wait(500);
+  expect(screen).toHavePathname('/onboarding/valeur');
+});
+
+test('16 : rouvrir l’application sur une autre page ne fait pas sauter la présentation à un nouveau compte', async () => {
+  await start('/liste', guest);
+  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Marcory', communeChosen: true, onboarded: true }));
+  await act(async () => { await renderRouter('src/app', { initialUrl: '/liste' }); });
+  await wait(500);
+  expect(screen).toHavePathname('/connexion'); // le garde de connexion a retenu « /liste » comme suite
+  await signInFlow();
+  await wait(500);
+  expect(screen).toHavePathname('/onboarding/valeur');
+});
+
+test('16 : se reconnecter à un compte existant va droit à la carte quand la présentation est vue', async () => {
+  await start('/connexion?mode=connexion', guest);
+  await AsyncStorage.setItem('porchub.preferences.v1', JSON.stringify({ commune: 'Marcory', communeChosen: true, onboarded: true }));
+  await act(async () => { await renderRouter('src/app', { initialUrl: '/connexion?mode=connexion' }); });
+  await type('Ton numéro WhatsApp', PHONE);
+  await press('Me connecter');
+  await wait(0);
+  expect(screen).toHavePathname('/accueil');
+});
+
 test('13 : l’adresse directe de l’avis exige aussi un compte', async () => {
   await start('/spot/tantie-awa/avis', guest);
   expect(screen).toHavePathname('/connexion');

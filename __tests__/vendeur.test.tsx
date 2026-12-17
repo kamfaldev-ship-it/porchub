@@ -344,10 +344,10 @@ describe('un vrai spot tout neuf côté client', () => {
     expect(sees('Pas encore de photo ni de vidéo')).toBe(true);
     expect(sees('0,0')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Afficher le média 2' })).toBeNull();
-    await press('Horaires, menu et infos');
+    expect(sees(/Pas encore de menu/)).toBe(true);
+    await press('Appeler, itinéraire et infos');
     await wait();
     expect(sees('Pas de numéro')).toBe(true);
-    expect(sees(/Pas encore de menu/)).toBe(true);
     await press('Appeler');
     expect(sees('Ce spot n’a pas encore donné de numéro.')).toBe(true);
   });

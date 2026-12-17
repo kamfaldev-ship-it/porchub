@@ -23,7 +23,7 @@ export default function Connexion() {
   const { avis, suite, mode } = useLocalSearchParams<{ avis?: string; suite?: string; mode?: string }>();
   const [login, setLogin] = useState(mode === 'connexion');
   const { apply } = useMe();
-  const { onboarded } = usePreferences();
+  const { onboarded, update } = usePreferences();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [again, setAgain] = useState('');
@@ -32,12 +32,16 @@ export default function Connexion() {
   const { left, start } = useCooldown();
   const { busy, error, raison, run, clear } = useAction();
 
-  const done = (extra: (m: Me) => Me) => () => {
+  /** `fresh` : le compte vient d'être créé. La présentation (position, notifications, commune) est faite pour chaque nouveau compte, même sur un téléphone qui l'a déjà vue. */
+  const done = (extra: (m: Me) => Me, fresh = false) => () => {
     apply(extra);
+    if (fresh) update({ onboarded: false }); // si on quitte en route, l'application reprend la présentation
     if (avis) return router.replace({ pathname: '/spot/[id]/avis', params: { id: avis } });
     // La page demandée, sauf l'accueil : la première fois, la présentation passe avant.
-    if (suite && suite !== '/accueil' && suite.startsWith('/') && !isPublicPath(suite)) return router.replace(suite as Href);
-    router.replace(onboarded ? '/accueil' : '/onboarding/valeur');
+    // Un nouveau compte fait d'abord la présentation : la page mémorisée par le garde de connexion ne passe pas avant,
+    // sauf un lien vers un spot (la personne est venue pour lui ; la présentation reprendra au prochain lancement).
+    if ((!fresh || suite?.startsWith('/spot/')) && suite && suite !== '/accueil' && suite.startsWith('/') && !isPublicPath(suite)) return router.replace(suite as Href);
+    router.replace(onboarded && !fresh ? '/accueil' : '/onboarding/valeur');
   };
   /** Compte à créer : si le serveur veut un code, on le demande sur WhatsApp et on passe à l'étape « code ». */
   const creer = async (code?: string): Promise<Result> => {
@@ -51,7 +55,7 @@ export default function Connexion() {
     start();
     return { ok: false, message: '', raison: 'code-whatsapp' }; // pas une erreur : message vide, rien ne s'affiche
   };
-  const finish = done((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }));
+  const finish = done((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }), true);
   const submit = () =>
     etape === 'code'
       ? run(checkOtp(otp), () => creer(otp), finish)

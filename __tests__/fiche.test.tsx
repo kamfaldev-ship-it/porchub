@@ -74,10 +74,12 @@ test('07 : un spot sans avis détaillé le dit', async () => {
 
 test('07 → 08 et retour', async () => {
   await start('/spot/tantie-awa');
-  await press('Horaires, menu et infos');
-  expect(screen).toHavePathname('/spot/tantie-awa/infos');
+  // Le menu et les horaires sont sur la fiche, sans rien toucher.
   expect(screen.getByText("Jeudi · aujourd'hui")).toBeTruthy();
   expect(screen.getByText('Porc braisé, grande portion')).toBeTruthy();
+  await press('Appeler, itinéraire et infos');
+  expect(screen).toHavePathname('/spot/tantie-awa/infos');
+  expect(screen.getByText('Signaler un problème')).toBeTruthy();
   await press('Retour');
   expect(screen).toHavePathname('/spot/tantie-awa');
 });
@@ -90,17 +92,43 @@ test('08 : le menu complet montre les rubriques et les précisions ; un ancien m
       { name: 'Porc rôti', price: 4000, note: 'Servi avec alloco ou frites' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' },
       { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' },
     ];
-    await start('/spot/tantie-awa/infos');
+    await start('/spot/tantie-awa');
     for (const title of ['Plats', 'Accompagnements', 'Boissons']) expect(screen.getByRole('header', { name: title })).toBeTruthy();
     expect(screen.getByText('Servi avec alloco ou frites')).toBeTruthy();
     expect(screen.getByText('33 cl')).toBeTruthy();
     expect(screen.queryByRole('header', { name: 'Desserts' })).toBeNull();
     awa.menu = [{ name: 'Porc rôti', price: 4000 }, { name: 'Alloco', price: 1000 }];
-    await start('/spot/tantie-awa/infos');
+    await start('/spot/tantie-awa');
     expect(screen.queryByRole('header', { name: 'Plats' })).toBeNull();
     expect(screen.getByText('Alloco')).toBeTruthy();
   } finally {
     awa.menu = before;
+  }
+});
+
+test('07 : l’essentiel est visible tout de suite : prix, prix moyen, plat phare, menu et horaires', async () => {
+  const awa = SPOTS.find((x) => x.id === 'tantie-awa')!;
+  const before = { menu: awa.menu, dishes: awa.dishes, delivery: awa.delivery, takeaway: awa.takeaway };
+  try {
+    awa.dishes = [{ name: 'Porc rôti', price: 4000 }, { name: 'Alloco', price: 1000 }];
+    awa.menu = [
+      { name: 'Porc rôti', price: 4000, note: 'Servi avec alloco ou frites' }, { name: 'Côtes grillées', price: 3000 },
+      { name: 'Alloco', price: 1000, kind: 'accompagnement' }, { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' },
+    ];
+    awa.delivery = true; awa.takeaway = true;
+    await start('/spot/tantie-awa');
+    // Tout cela est là sans toucher un seul bouton.
+    expect(screen.getByLabelText('Plat phare : Porc rôti, 4000 francs')).toBeTruthy();
+    expect(screen.getByLabelText('Prix moyen d’un plat : environ 3500 francs')).toBeTruthy();
+    expect(screen.getByLabelText(/^Prix de \d+ à \d+ francs$/)).toBeTruthy();
+    for (const word of ['Livraison', 'À emporter', 'Servi avec alloco ou frites', '33 cl']) expect(screen.getAllByText(word).length).toBeGreaterThan(0);
+    for (const title of ['Menu et prix', 'Horaires']) expect(screen.getByRole('header', { name: title })).toBeTruthy();
+    // L'essentiel passe avant les avis.
+    const order = ['L’essentiel', 'Menu et prix', 'Horaires', 'Note des clients', 'Avis'].map((t) => JSON.stringify(screen.toJSON()).indexOf(`"${t}"`));
+    expect(order.every((n) => n >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  } finally {
+    Object.assign(awa, before);
   }
 });
 
