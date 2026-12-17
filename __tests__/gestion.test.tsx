@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 import { resetTracking, track } from '@/data/events';
-import { countedShares, kindOf, menuSections, parseMenuItems, weekHours } from '@/data/details';
+import { averagePlatPrice, countedShares, kindOf, menuSections, parseMenuItems, weekHours } from '@/data/details';
 import { openStatus } from '@/data/logic';
 import { server } from '@/data/server';
 import { addDays, dailyViews, frenchDay, itemError, notices, parseSpace, periodTotal, rangeError, removeItem, reviewsFor, Stat, timeAgo, todayStatus, unreadCount, VendorSpace } from '@/data/space';
@@ -234,6 +234,15 @@ describe('écrans de gestion', () => {
     expect(menuSections(menu).map((x) => [x.title, x.items.length])).toEqual([['Plats', 3], ['Accompagnements', 1], ['Boissons', 1]]);
     expect(parseMenuItems(null)).toEqual([]);
     expect(parseSpace({ ...RAW, spot: { ...RAW.spot, menu: [{ name: 'Alloco', price: 1000, kind: 'accompagnement' }, { name: 'Kédjenou', price: 4000 }] } })?.spot.menu).toEqual([{ name: 'Alloco', price: 1000, kind: 'accompagnement' }, { name: 'Kédjenou', price: 4000 }]);
+  });
+
+  test('prix moyen : les plats seulement, arrondi à 50 F ; à défaut la fiche rapide', () => {
+    const base = SPOTS.find((x) => x.id === 'tantie-awa')!;
+    const spot = (menu: Spot['menu'], dishes: Spot['dishes'] = []) => ({ ...base, id: 'autre-spot', menu, dishes });
+    expect(averagePlatPrice(spot([{ name: 'A', price: 3000 }, { name: 'B', price: 4010 }, { name: 'Vody', price: 500, kind: 'boisson' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' }]))).toBe(3500);
+    expect(averagePlatPrice(spot(undefined, [{ name: 'Seul', price: 3520 }]))).toBe(3500);
+    expect(averagePlatPrice(spot([{ name: 'Vody', price: 500, kind: 'boisson' }], [{ name: 'Alloco', price: 1000 }]))).toBe(1000);
+    expect(averagePlatPrice({ ...base, id: 'autre-spot', menu: [], dishes: [] })).toBeNull();
   });
 
   test('menu complet : messages par rubrique ; l’étoile retombe sur un plat', () => {

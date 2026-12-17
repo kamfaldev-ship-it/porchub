@@ -17,6 +17,7 @@ import { usePreferences } from '@/state/preferences';
 import { useNow } from '@/state/useNow';
 import { StatusBadge } from '@/ui/Badge';
 import { OfferBanner } from '@/ui/OfferBanner';
+import { SpotEssentials } from '@/ui/SpotEssentials';
 import { useOffers } from '@/state/useOffers';
 import { Btn } from '@/ui/Btn';
 import { Chip } from '@/ui/Chip';
@@ -130,6 +131,12 @@ function Fiche({ spot }: { spot: Spot }) {
             <Text style={styles.addressText}>{spot.address}</Text>
           </View>
 
+          {/* L'essentiel d'abord, sans rien toucher : prix, plat phare, menu complet, horaires. */}
+          <View style={{ marginTop: 14 }}>
+            <SpotEssentials spot={spot} now={now} />
+          </View>
+
+          <Text accessibilityRole="header" style={[styles.heading, { marginTop: 22 }]}>Note des clients</Text>
           <View style={[styles.panel, styles.summary]}>
             <View style={{ alignItems: 'center' }}>
               <Text style={[styles.score, !spot.reviews && styles.fresh]}>{spot.reviews ? formatRating(spot.rating) : 'Nouveau'}</Text>
@@ -168,8 +175,8 @@ function Fiche({ spot }: { spot: Spot }) {
           )}
           {others.failed && all.length > 0 && <Text style={styles.empty}>Impossible de charger les nouveaux avis pour le moment.</Text>}
 
-          <Pressable accessibilityRole="button" accessibilityLabel="Horaires, menu et infos" onPress={() => router.push({ pathname: '/spot/[id]/infos', params: { id: spot.id } })} style={styles.more}>
-            <Text style={styles.moreText}>Horaires, menu et infos</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Appeler, itinéraire et infos" onPress={() => router.push({ pathname: '/spot/[id]/infos', params: { id: spot.id } })} style={styles.more}>
+            <Text style={styles.moreText}>Appeler, itinéraire et infos</Text>
           </Pressable>
         </View>
       </ScrollView>
