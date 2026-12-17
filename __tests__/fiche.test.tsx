@@ -82,6 +82,28 @@ test('07 → 08 et retour', async () => {
   expect(screen).toHavePathname('/spot/tantie-awa');
 });
 
+test('08 : le menu complet montre les rubriques et les précisions ; un ancien menu reste une seule liste', async () => {
+  const awa = SPOTS.find((x) => x.id === 'tantie-awa')!;
+  const before = awa.menu;
+  try {
+    awa.menu = [
+      { name: 'Porc rôti', price: 4000, note: 'Servi avec alloco ou frites' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' },
+      { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' },
+    ];
+    await start('/spot/tantie-awa/infos');
+    for (const title of ['Plats', 'Accompagnements', 'Boissons']) expect(screen.getByRole('header', { name: title })).toBeTruthy();
+    expect(screen.getByText('Servi avec alloco ou frites')).toBeTruthy();
+    expect(screen.getByText('33 cl')).toBeTruthy();
+    expect(screen.queryByRole('header', { name: 'Desserts' })).toBeNull();
+    awa.menu = [{ name: 'Porc rôti', price: 4000 }, { name: 'Alloco', price: 1000 }];
+    await start('/spot/tantie-awa/infos');
+    expect(screen.queryByRole('header', { name: 'Plats' })).toBeNull();
+    expect(screen.getByText('Alloco')).toBeTruthy();
+  } finally {
+    awa.menu = before;
+  }
+});
+
 test('08 : pas d’appel sans numéro, mais l’itinéraire fonctionne', async () => {
   await start('/spot/tantie-awa/infos');
   for (const name of ['Appeler', 'WhatsApp']) {

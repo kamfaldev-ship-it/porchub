@@ -4,7 +4,7 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 import { dataMessage, parseSpot } from '@/data/remote';
 import { auth } from '@/auth';
 import { server } from '@/data/server';
-import { dayHours, digits, EMPTY_DRAFT, firstInvalidStep, hoursLabel, inAbidjan, parseDraft, parseMySpot, SpotDraft, stepError, toPayload } from '@/data/vendor';
+import { dayHours, digits, EMPTY_DRAFT, MAX_SPOTS, parseSpotSummary, spotStatus, firstInvalidStep, hoursLabel, inAbidjan, parseDraft, parseMySpot, SpotDraft, stepError, toPayload } from '@/data/vendor';
 import { SPOTS } from '@/data/spots';
 import { parseSaved } from '@/state/vendor';
 
@@ -22,13 +22,13 @@ const type = async (label: string, value: string) => { await fireEvent.changeTex
 const wait = async (ms = 0) => { await act(async () => { jest.advanceTimersByTime(ms); }); await act(async () => {}); };
 const sees = (t: string | RegExp) => screen.queryAllByText(t).length > 0;
 
-const start = async (url: string, options: { session?: string | null; draft?: Partial<SpotDraft> } = {}) => {
-  const { session = PHONE, draft } = options;
+const start = async (url: string, options: { session?: string | null; draft?: Partial<SpotDraft>; adding?: boolean } = {}) => {
+  const { session = PHONE, draft, adding } = options;
   jest.useFakeTimers();
   jest.setSystemTime(new Date('2026-11-26T19:00:00Z'));
   await AsyncStorage.clear();
   await AsyncStorage.setItem('porchub.moi.v1', JSON.stringify({ session }));
-  if (draft) await AsyncStorage.setItem('porchub.vendeur.v1', JSON.stringify({ owner: PHONE, draft: { ...EMPTY_DRAFT, ...draft } }));
+  if (draft) await AsyncStorage.setItem('porchub.vendeur.v1', JSON.stringify({ owner: PHONE, draft: { ...EMPTY_DRAFT, ...draft }, ...(adding ? { adding } : {}) }));
   await renderRouter('src/app', { initialUrl: url });
   await wait();
 };
@@ -37,7 +37,7 @@ const online = (fakes: Partial<ReturnType<typeof server>> = {}) => {
   jest.replaceProperty(remote, 'online', true);
   const all = {
     spots: async () => undefined, spotReviews: async () => [], myReviews: async () => [], blocks: async () => [], library: async () => null,
-    saveLibrary: async () => true, mySpot: async () => null, submitSpot: async () => ({ ok: true as const }), ...fakes,
+    saveLibrary: async () => true, mySpot: async () => null, submitSpot: async () => ({ ok: true as const }), mySpots: async () => [], switchSpot: async () => ({ ok: true as const }), ...fakes,
   };
   const spies = {} as Record<string, jest.SpyInstance>;
   for (const [name, fn] of Object.entries(all)) spies[name] = jest.spyOn(remote, name as 'spots').mockImplementation(fn as never);
@@ -350,5 +350,104 @@ describe('un vrai spot tout neuf côté client', () => {
     expect(sees(/Pas encore de menu/)).toBe(true);
     await press('Appeler');
     expect(sees('Ce spot n’a pas encore donné de numéro.')).toBe(true);
+  });
+});
+
+describe('plusieurs spots', () => {
+  const SPOT = (patch: object) => ({ id: 'v-1', name: 'Chez Test', commune: 'Cocody', published: true, refusal: '', active: true, ...patch });
+
+  test('toPayload n’ajoute « new » que pour un spot de plus', () => {
+    expect(toPayload(COMPLETE)).not.toHaveProperty('new');
+    expect(toPayload(COMPLETE, false)).not.toHaveProperty('new');
+    expect(toPayload(COMPLETE, true)).toMatchObject({ new: true, name: 'Chez Test' });
+  });
+
+  test('un spot du serveur est relu sans rien inventer', () => {
+    expect(parseSpotSummary({ id: 'v-1', name: 'A', commune: 'Cocody', published: true, active: true })).toEqual(SPOT({ name: 'A' }));
+    expect(parseSpotSummary({ name: 'sans id' })).toBeNull();
+    expect(parseSpotSummary({ id: 'v-2', name: 3, published: 'oui', active: 1 })).toEqual(SPOT({ id: 'v-2', name: '', commune: '', published: false, active: false }));
+    expect([spotStatus({ published: true, refusal: '' }), spotStatus({ published: false, refusal: 'x' }), spotStatus({ published: false, refusal: '' })]).toEqual(['En ligne', 'À corriger', 'En vérification']);
+    expect(MAX_SPOTS).toBe(5);
+  });
+
+  test('le brouillon retient s’il ajoute un spot, et rien d’abîmé ne passe', () => {
+    expect(parseSaved(JSON.stringify({ owner: PHONE, draft: COMPLETE, adding: true })).adding).toBe(true);
+    expect(parseSaved(JSON.stringify({ owner: PHONE, draft: COMPLETE })).adding).toBe(false);
+    expect(parseSaved(JSON.stringify({ owner: PHONE, draft: COMPLETE, adding: 'oui' })).adding).toBe(false);
+  });
+
+  test('suivi : un seul spot propose d’en ajouter un autre, plusieurs montrent leur nombre', async () => {
+    online({ mySpot: async () => ({ id: 'v-1', draft: COMPLETE, published: true, refusal: '' }), mySpots: async () => [SPOT({})] });
+    await start('/vendeur/mon-spot');
+    expect(screen.getByRole('button', { name: 'Ajouter un autre spot' })).toBeTruthy();
+    jest.restoreAllMocks();
+    online({ mySpot: async () => ({ id: 'v-1', draft: COMPLETE, published: true, refusal: '' }), mySpots: async () => [SPOT({}), SPOT({ id: 'v-2', name: 'Chez Awa', active: false })] });
+    await start('/vendeur/mon-spot');
+    expect(screen.getByRole('button', { name: 'Mes spots (2)' })).toBeTruthy();
+  });
+
+  test('Mes spots : liste, spot affiché, puis changement de spot', async () => {
+    const spies = online({
+      mySpots: async () => [SPOT({}), SPOT({ id: 'v-2', name: 'Chez Awa', commune: 'Marcory', active: false }), SPOT({ id: 'v-3', name: 'Le Coin', published: false, refusal: 'Adresse introuvable', active: false })],
+    });
+    await start('/vendeur/spots');
+    expect(sees('Chez Test')).toBe(true);
+    expect(sees('Marcory · En ligne')).toBe(true);
+    expect(sees('Adresse introuvable')).toBe(true);
+    expect(sees('Affiché')).toBe(true);
+    await press(/Chez Awa, Marcory/);
+    await wait();
+    expect(spies.switchSpot).toHaveBeenCalledWith('v-2');
+  });
+
+  test('Mes spots : un changement refusé reste à l’écran avec son message', async () => {
+    online({
+      mySpots: async () => [SPOT({}), SPOT({ id: 'v-2', name: 'Chez Awa', active: false })],
+      switchSpot: async () => ({ ok: false as const, message: 'Pas de réponse du serveur.' }),
+    });
+    await start('/vendeur/spots');
+    await press(/Chez Awa/);
+    await wait();
+    expect(sees('Pas de réponse du serveur.')).toBe(true);
+  });
+
+  test('Mes spots : « Ajouter un spot » ouvre une saisie vide, marquée comme ajout', async () => {
+    online({ mySpots: async () => [SPOT({})] });
+    await start('/vendeur/spots', { draft: COMPLETE });
+    await press('Ajouter un spot');
+    await wait();
+    expect(screen.getByLabelText('Nom du spot').props.value).toBe('');
+    expect(JSON.parse((await AsyncStorage.getItem('porchub.vendeur.v1')) ?? '{}')).toMatchObject({ adding: true, draft: { name: '' } });
+  });
+
+  test('Mes spots : à 5 spots, plus d’ajout possible', async () => {
+    online({ mySpots: async () => [1, 2, 3, 4, 5].map((n) => SPOT({ id: `v-${n}`, name: `Spot ${n}`, active: n === 1 })) });
+    await start('/vendeur/spots');
+    expect(sees('Spot 5')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Ajouter un spot' })).toBeNull();
+    expect(sees(/limite de 5 spots/)).toBe(true);
+  });
+
+  test('Mes spots : une panne n’est pas confondue avec « aucun spot »', async () => {
+    online({ mySpots: async () => undefined });
+    await start('/vendeur/spots');
+    expect(sees(/Impossible de charger tes spots/)).toBe(true);
+  });
+
+  test('envoi d’un spot de plus : le serveur reçoit l’indication « ajout » ; « Modifier » ne la garde pas', async () => {
+    const spies = online({ mySpot: async () => ({ id: 'v-1', draft: COMPLETE, published: false, refusal: '' }), mySpots: async () => [SPOT({ published: false })] });
+    await start('/vendeur/position', { draft: COMPLETE, adding: true });
+    await press('Envoyer mon spot');
+    await wait(100);
+    expect(spies.submitSpot).toHaveBeenCalledTimes(1);
+    expect(spies.submitSpot.mock.calls[0]).toEqual([expect.objectContaining({ name: 'Chez Test' }), true]);
+    jest.restoreAllMocks();
+    // Un ajout abandonné ne doit pas transformer une correction en nouveau spot.
+    const again = online({ mySpot: async () => ({ id: 'v-1', draft: COMPLETE, published: false, refusal: '' }), mySpots: async () => [SPOT({ published: false })] });
+    await start('/vendeur/mon-spot', { draft: { ...COMPLETE, name: 'Brouillon' }, adding: true });
+    await press('Modifier');
+    await wait();
+    expect(JSON.parse((await AsyncStorage.getItem('porchub.vendeur.v1')) ?? '{}')).toMatchObject({ adding: false, draft: { name: 'Chez Test' } });
+    expect(again.submitSpot).not.toHaveBeenCalled();
   });
 });

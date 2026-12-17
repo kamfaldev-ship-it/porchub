@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { menuOf, weekHours } from '@/data/details';
+import { menuOf, menuSections, weekHours } from '@/data/details';
 import { server } from '@/data/server';
 import { formatPrice } from '@/data/logic';
 import { fullPhone } from '@/data/me';
@@ -51,10 +51,18 @@ function Infos({ spot }: { spot: Spot }) {
         </Panel>
         <Panel title="Menu et prix">
           {menuOf(spot).length === 0 && <Text style={styles.info}>Pas encore de menu. Prix : de {formatPrice(spot.priceMin)} à {formatPrice(spot.priceMax)} F.</Text>}
-          {menuOf(spot).map((item) => (
-            <View key={item.name} accessible style={styles.row}>
-              <Text style={[styles.cell, { flex: 1 }]}>{item.name}</Text>
-              <Text style={styles.price}>{formatPrice(item.price)} F</Text>
+          {menuSections(menuOf(spot)).map((section, n, all) => (
+            <View key={section.kind}>
+              {all.length > 1 && <Text accessibilityRole="header" style={[styles.kind, n > 0 && { marginTop: 12 }]}>{section.title}</Text>}
+              {section.items.map((item, i) => (
+                <View key={`${i}-${item.name}`} accessible style={styles.row}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.cell}>{item.name}</Text>
+                    {!!item.note && <Text style={styles.note}>{item.note}</Text>}
+                  </View>
+                  <Text style={styles.price}>{formatPrice(item.price)} F</Text>
+                </View>
+              ))}
             </View>
           ))}
         </Panel>
@@ -96,6 +104,8 @@ const styles = StyleSheet.create({
   todayText: { color: '#1F6E3F', fontFamily: fonts.textBold },
   cell: { fontFamily: fonts.textSemi, fontSize: 15, color: colors.brun },
   price: { fontFamily: fonts.display, fontSize: 15, color: colors.brun },
+  kind: { fontFamily: fonts.textBold, fontSize: 13, letterSpacing: 1, textTransform: 'uppercase', color: colors.orangeFonce, paddingBottom: 2 },
+  note: { fontFamily: fonts.textSemi, fontSize: 13, color: colors.taupe },
   info: { fontFamily: fonts.textSemi, fontSize: 15, lineHeight: 24, color: colors.brunDoux },
   footer: { paddingTop: 12, paddingHorizontal: 16, gap: 8, borderTopWidth: 1, borderTopColor: '#EFE5D3', backgroundColor: colors.creme, boxShadow: '0px -6px 20px rgba(58,26,20,0.1)' },
   actions: { flexDirection: 'row', gap: 8 },

@@ -1,3 +1,4 @@
+import type { MenuItem } from './details';
 /** Données FICTIVES de test (noms repris des maquettes). Elles seront remplacées par Supabase. */
 /** Les 5 catégories (positionnement premium) : restaurant, rôtisserie & grill, lounge, boucherie-charcuterie, traiteur. */
 export const SPOT_TYPES = ['four', 'grill', 'lounge', 'boucher', 'traiteur'] as const;
@@ -30,7 +31,7 @@ export type Spot = {
   equipments: Equipment[];
   topRated: boolean;
   phone: string | null; // jamais de numéro inventé
-  menu?: { name: string; price: number }[];
+  menu?: MenuItem[];
   /** `false` pour un vrai spot : aucun avis d'exemple ne doit alors s'afficher. */
   isTest?: boolean;
   /** Fermeture décidée par le vendeur, jusqu'à ce jour inclus (AAAA-MM-JJ). */

@@ -13,6 +13,10 @@ export function fakeSupabase() {
   let nextId = 1;
   // Données partagées entre les « téléphones » du robot.
   const db = { reviews: [], blocks: [], libraries: new Map(), reports: [], vendorSpots: [], offers: [], events: [], videos: [], files: new Map(), admins: new Map(), adminLog: [], settings: ADMIN_DEFAULTS(), notices: [], suspended: new Map(), broken: new Set(), slow: new Set() };
+  // Un compte vendeur peut avoir plusieurs spots ; `active` retient celui que la gestion affiche (comme profiles.active_spot).
+  const active = new Map();
+  const owned = (id) => db.vendorSpots.filter((s) => s.owner === id);
+  const current = (id) => owned(id).find((s) => s.id === active.get(id)) ?? owned(id)[0];
   const now = () => '2026-11-26T19:00:00Z';
   const uuid = () => `00000000-0000-4000-8000-${String(nextId++).padStart(12, '0')}`;
   const noted = (id) => {
@@ -233,7 +237,7 @@ export function fakeSupabase() {
       const own = db.videos.filter((v) => v.owner === me.id);
       if (action === 'vendor_videos') return send(200, own);
       if (action === 'vendor_add_video') {
-        const spot = db.vendorSpots.find((s) => s.owner === me.id);
+        const spot = current(me.id);
         if (!spot || !db.files.has(body.p_path) || !body.p_path.startsWith(`${me.id}/`)) return send(400, { code: 'P0001', message: 'VIDEO_INVALIDE file' });
         const video = { id: uuid(), owner: me.id, spot_id: spot.id, path: body.p_path, caption: body.p_caption, duration: body.p_duration, status: 'pending', refusal: '', created_at: '2026-11-26T18:00:00Z', reviewed_at: null };
         db.videos.push(video);
@@ -249,7 +253,7 @@ export function fakeSupabase() {
       return send(200, gone.path);
     }
     if (/rpc\/vendor_(my_offer|offer_publish|offer_stop)$/.test(url.pathname)) {
-      const spot = db.vendorSpots.find((s) => s.owner === me.id && s.published);
+      const spot = current(me.id)?.published ? current(me.id) : undefined;
       if (!spot) return send(400, { code: 'P0001', message: 'Spot pas encore en ligne' });
       const action = url.pathname.split('/').pop();
       const live = () => db.offers.filter((o) => o.spot_id === spot.id && !o.stopped && Date.parse(o.ends_at) > Date.now());
@@ -259,8 +263,13 @@ export function fakeSupabase() {
       db.offers.push({ id: uuid(), spot_id: spot.id, title: body.p_title, details: body.p_details, price: body.p_price, old_price: body.p_old_price, discount: body.p_old_price ? body.p_old_price - body.p_price : body.p_discount, ends_at: new Date(Date.now() + body.p_hours * 3600e3).toISOString() });
       return send(200, uuid());
     }
+    if (url.pathname === '/rest/v1/rpc/vendor_switch_spot') {
+      if (!owned(me.id).some((s) => s.id === body.p_id)) return send(400, { code: 'P0001', message: 'Spot introuvable' });
+      active.set(me.id, body.p_id);
+      return send(204);
+    }
     if (url.pathname.startsWith('/rest/v1/rpc/vendor_')) {
-      const spot = db.vendorSpots.find((s) => s.owner === me.id);
+      const spot = current(me.id);
       const action = url.pathname.split('/').pop();
       if (action === 'vendor_space') {
         if (!spot) return send(200, null);
@@ -278,21 +287,26 @@ export function fakeSupabase() {
       if (action === 'vendor_close') spot.closed_until = body.p_until;
       if (action === 'vendor_save_phone') spot.phone = body.p_phone || null;
       if (action === 'vendor_save_menu') {
-        const star = body.p_menu[body.p_star];
-        Object.assign(spot, { menu: body.p_menu.length ? body.p_menu : null, dishes: star ? [star, ...body.p_menu.filter((m) => m !== star)].slice(0, 3) : [], price_min: body.p_min, price_max: body.p_max });
+        // Seuls les plats alimentent la fiche rapide ; une étoile hors d'un plat retombe sur le premier plat.
+        const plats = body.p_menu.filter((m) => !m.kind || m.kind === 'plat');
+        const star = plats.includes(body.p_menu[body.p_star]) ? body.p_menu[body.p_star] : plats[0];
+        Object.assign(spot, { menu: body.p_menu.length ? body.p_menu : null, dishes: star ? [star, ...plats.filter((m) => m !== star)].slice(0, 3).map(({ name, price }) => ({ name, price })) : [], price_min: body.p_min, price_max: body.p_max });
       }
       if (action === 'vendor_request_identity') spot.pending_identity = body.p;
       if (action === 'vendor_reply') db.reviews.find((r) => r.id === body.p_review && r.spot_id === spot.id).reply = body.p_text;
       return send(204);
     }
-    if (url.pathname === '/rest/v1/rpc/my_spot') return send(200, db.vendorSpots.filter((s) => s.owner === me.id));
+    if (url.pathname === '/rest/v1/rpc/my_spot') return send(200, [current(me.id)].filter(Boolean));
+    if (url.pathname === '/rest/v1/rpc/my_spots') return send(200, [current(me.id), ...owned(me.id).filter((s) => s !== current(me.id))].filter(Boolean).map((s) => ({ id: s.id, name: s.name, commune: s.commune, published: s.published, refusal: s.refusal, active: s === current(me.id) })));
     if (url.pathname === '/rest/v1/rpc/submit_spot') {
       // Les contrôles détaillés sont vérifiés sur le vrai moteur SQL (supabase/tests).
-      const { dish_name: dish, dish_price: price, ...p } = body.p;
-      const mine = db.vendorSpots.find((s) => s.owner === me.id);
+      const { dish_name: dish, dish_price: price, new: adding, ...p } = body.p;
+      if (adding && owned(me.id).length >= 5) return send(400, { code: 'P0001', message: 'Trop de spots' });
+      const mine = adding ? undefined : current(me.id);
       if (mine?.published) return send(400, { code: 'P0001', message: 'Spot déjà en ligne' });
       const row = { ...p, phone: p.phone || null, dishes: dish ? [{ name: dish, price }] : [], owner: me.id, id: mine?.id ?? `v-${nextId++}`, published: false, refusal: '' };
       db.vendorSpots = [...db.vendorSpots.filter((s) => s !== mine), row];
+      active.set(me.id, row.id);
       return send(200, row.id);
     }
     if (url.pathname === '/rest/v1/rpc/delete_my_account') {
@@ -301,6 +315,7 @@ export function fakeSupabase() {
       db.blocks = db.blocks.filter((b) => b.user_id !== me.id && b.blocked_id !== me.id);
       db.libraries.delete(me.id);
       db.vendorSpots = db.vendorSpots.filter((s) => s.owner !== me.id);
+      active.delete(me.id);
       db.videos = db.videos.filter((v) => v.owner !== me.id);
       return send(204);
     }

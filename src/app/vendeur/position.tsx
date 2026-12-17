@@ -30,7 +30,7 @@ const STEP_NAMES: Record<Step, string> = { spot: 'Ton spot', horaires: 'Tes hora
 /** Vendeur 08 · Position sur la carte */
 function Position({ draft }: { draft: SpotDraft }) {
   const { error, setError, set, back } = useStep(draft, 'position', '/vendeur/prix');
-  const { clear } = useVendor();
+  const { clear, adding } = useVendor();
   const [start] = useState<LatLng>(() => draft.position ?? COMMUNE_CENTERS[draft.commune] ?? COMMUNE_CENTERS.Cocody);
   const [camera, setCamera] = useState(() => regionAround(start, ZOOM));
   const [locating, setLocating] = useState(false);
@@ -100,7 +100,7 @@ function Position({ draft }: { draft: SpotDraft }) {
     busy.current = true;
     setSending(true);
     setError(null);
-    const result = await server().submitSpot(draft);
+    const result = await (adding ? server().submitSpot(draft, true) : server().submitSpot(draft));
     busy.current = false;
     if (result.ok) clear();
     if (!alive.current) return;

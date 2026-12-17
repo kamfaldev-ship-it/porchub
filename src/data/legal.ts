@@ -79,7 +79,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Si tu es vendeur',
-    body: 'Les informations de ton établissement (nom, adresse, position sur la carte, horaires, prix, plats, vidéos et le numéro « pour les clients ») sont publiques une fois validées. Les offres du jour que tu publies (titre, montant, durée) sont publiques. Les vues, appels, itinéraires et favoris de ton établissement sont comptés de façon anonyme, sans savoir qui les a faits.',
+    body: 'Les informations de ton établissement, ou de chacun de tes établissements si tu en as plusieurs (nom, adresse, position sur la carte, horaires, prix, plats, vidéos et le numéro « pour les clients ») sont publiques une fois validées. Les offres du jour que tu publies (titre, montant, durée) sont publiques. Les vues, appels, itinéraires et favoris de ton établissement sont comptés de façon anonyme, sans savoir qui les a faits.',
   },
   {
     heading: 'Ta position',
@@ -103,7 +103,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Combien de temps',
-    body: 'Tant que ton compte existe. Quand tu le supprimes, ton compte, ton profil, tes avis, tes listes, tes blocages, ton établissement et ses vidéos sont effacés tout de suite ; tes signalements restent, mais sans lien avec toi.',
+    body: 'Tant que ton compte existe. Quand tu le supprimes, ton compte, ton profil, tes avis, tes listes, tes blocages, tes établissements et leurs vidéos sont effacés tout de suite ; tes signalements restent, mais sans lien avec toi.',
   },
   {
     heading: 'Tes droits',
