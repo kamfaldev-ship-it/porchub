@@ -8,6 +8,7 @@ import { videoNotices } from '@/data/videos';
 import { goTo } from '@/nav';
 import { useMe } from '@/state/me';
 import { useSpaceState } from '@/state/space';
+import { useMySpots } from '@/state/useMySpots';
 import { Btn } from '@/ui/Btn';
 import { unregisterPush } from '@/lib/push';
 import { ProfilePhoto } from '@/ui/ProfilePhoto';
@@ -24,6 +25,7 @@ export default function CompteVendeurPage() {
 function Compte({ space }: { space: VendorSpace }) {
   const { me, apply } = useMe();
   const { seenAt, videos } = useSpaceState();
+  const { spots } = useMySpots();
   const [leaving, setLeaving] = useState(false);
   const unread = unreadCount(notices(space, videoNotices(videos)), seenAt);
   const logout = () => {
@@ -43,7 +45,8 @@ function Compte({ space }: { space: VendorSpace }) {
         </View>
       </View>
       <Rows>
-        <Row first icon="bell" label="Notifications" value={unread ? String(unread) : undefined} onPress={() => router.push('/vendeur/gestion/notifications')} />
+        <Row first icon="map" label="Mes spots" value={spots ? String(spots.length) : undefined} onPress={() => router.push('/vendeur/spots')} />
+        <Row icon="bell" label="Notifications" value={unread ? String(unread) : undefined} onPress={() => router.push('/vendeur/gestion/notifications')} />
         <Row icon="help" label="Aide et contact" onPress={() => router.push('/vendeur/gestion/aide')} />
         <Row icon="file" label="Conditions et confidentialité" onPress={() => router.push('/vendeur/gestion/conditions')} />
         <Row icon="map" label="Revenir à l’application client" onPress={() => goTo('/accueil')} />

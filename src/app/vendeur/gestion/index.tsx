@@ -6,6 +6,7 @@ import { average, dailyViews, EventKind, isoDay, newThisWeek, notices, Period, P
 import { videoNotices } from '@/data/videos';
 import { goTo } from '@/nav';
 import { useSpaceState } from '@/state/space';
+import { useMySpots } from '@/state/useMySpots';
 import { useNow } from '@/state/useNow';
 import { Icon, IconName } from '@/ui/Icon';
 import { Stars } from '@/ui/Stars';
@@ -30,6 +31,7 @@ function Dashboard({ space }: { space: VendorSpace }) {
   const now = useNow();
   const today = isoDay(now);
   const { seenAt, videos } = useSpaceState();
+  const { spots } = useMySpots();
   const [period, setPeriod] = useState<Period>(7);
   const other: Period = period === 7 ? 30 : 7;
   const unread = unreadCount(notices(space, videoNotices(videos)), seenAt);
@@ -49,6 +51,12 @@ function Dashboard({ space }: { space: VendorSpace }) {
           {unread > 0 && <View style={styles.dot} />}
         </Pressable>
       }>
+      {spots && spots.length > 1 && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Changer de spot : ${spots.length} spots`} onPress={() => router.push('/vendeur/spots')} style={styles.switch}>
+          <Icon name="map" size={18} color={colors.orangeFonce} />
+          <Text style={styles.switchText}>Changer de spot ({spots.length})</Text>
+        </Pressable>
+      )}
       <View style={styles.segment}>
         {PERIODS.map((p) => (
           <Pressable key={p} accessibilityRole="button" accessibilityLabel={`${p} jours`} accessibilityState={{ selected: p === period }} aria-selected={p === period} onPress={() => setPeriod(p)} style={[styles.segmentItem, p === period && styles.segmentOn]}>
@@ -120,6 +128,8 @@ function Dashboard({ space }: { space: VendorSpace }) {
 const styles = StyleSheet.create({
   bell: { width: 48, height: 48, borderRadius: 99, backgroundColor: colors.blanc, alignItems: 'center', justifyContent: 'center', boxShadow: cardShadow },
   dot: { position: 'absolute', top: 8, right: 9, width: 10, height: 10, borderRadius: 99, backgroundColor: colors.orange },
+  switch: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 14, borderRadius: 99, backgroundColor: colors.peche, alignSelf: 'flex-start' },
+  switchText: { fontFamily: fonts.textBold, fontSize: 14, color: colors.orangeFonce },
   segment: { flexDirection: 'row', backgroundColor: '#F1E9DA', borderRadius: 99, padding: 3 },
   segmentItem: { flex: 1, minHeight: 44, borderRadius: 99, alignItems: 'center', justifyContent: 'center' },
   segmentOn: { backgroundColor: colors.brun },

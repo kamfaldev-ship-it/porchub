@@ -5,13 +5,14 @@ import { useMe } from './me';
 
 const KEY = 'porchub.vendeur.v1';
 
-type Saved = { owner: string | null; draft: SpotDraft };
-const NOTHING: Saved = { owner: null, draft: EMPTY_DRAFT };
+/** `adding` : le brouillon est un spot de plus, pas la correction du spot actif. */
+type Saved = { owner: string | null; draft: SpotDraft; adding: boolean };
+const NOTHING: Saved = { owner: null, draft: EMPTY_DRAFT, adding: false };
 
 export function parseSaved(raw: string | null): Saved {
   try {
     const p = JSON.parse(raw ?? 'null');
-    return typeof p?.owner === 'string' ? { owner: p.owner, draft: parseDraft(p.draft) } : NOTHING;
+    return typeof p?.owner === 'string' ? { owner: p.owner, draft: parseDraft(p.draft), adding: p.adding === true } : NOTHING;
   } catch {
     return NOTHING;
   }
@@ -19,8 +20,12 @@ export function parseSaved(raw: string | null): Saved {
 
 type Value = {
   draft: SpotDraft;
+  /** Le brouillon ajoute un spot au compte. */
+  adding: boolean;
   ready: boolean;
   change: (next: (draft: SpotDraft) => SpotDraft) => void;
+  /** Commence une saisie : la correction du spot actif (`false`) ou un nouveau spot (`true`). */
+  begin: (draft: SpotDraft, adding: boolean) => void;
   /** Efface le brouillon, une fois le spot envoyé. */
   clear: () => void;
 };
@@ -43,10 +48,18 @@ export function VendorProvider({ children }: { children: ReactNode }) {
   const change = useCallback((next: (draft: SpotDraft) => SpotDraft) => {
     if (!owner) return;
     setSaved((current) => {
-      const value = { owner, draft: next(current.owner === owner ? current.draft : EMPTY_DRAFT) };
+      const same = current.owner === owner;
+      const value = { owner, draft: next(same ? current.draft : EMPTY_DRAFT), adding: same && current.adding };
       AsyncStorage.setItem(KEY, JSON.stringify(value)).catch(() => {});
       return value;
     });
+  }, [owner]);
+
+  const begin = useCallback((draft: SpotDraft, adding: boolean) => {
+    if (!owner) return;
+    const value = { owner, draft, adding };
+    setSaved(value);
+    AsyncStorage.setItem(KEY, JSON.stringify(value)).catch(() => {});
   }, [owner]);
 
   const clear = useCallback(() => {
@@ -54,8 +67,9 @@ export function VendorProvider({ children }: { children: ReactNode }) {
     AsyncStorage.removeItem(KEY).catch(() => {});
   }, []);
 
-  const draft = owner && saved.owner === owner ? saved.draft : EMPTY_DRAFT;
-  return <Ctx.Provider value={{ draft, ready, change, clear }}>{children}</Ctx.Provider>;
+  const mine = !!owner && saved.owner === owner;
+  const draft = mine ? saved.draft : EMPTY_DRAFT;
+  return <Ctx.Provider value={{ draft, adding: mine && saved.adding, ready, change, begin, clear }}>{children}</Ctx.Provider>;
 }
 
 export function useVendor() {

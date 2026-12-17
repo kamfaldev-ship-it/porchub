@@ -1,5 +1,5 @@
 /** Espace du vendeur dont le spot est en ligne : lecture et calculs. */
-import { ago, MenuItem } from './details';
+import { ago, kindOf, MAX_NOTE, MenuItem, MenuKind, parseMenuItems } from './details';
 import { formatHour, openStatus } from './logic';
 import type { DayHours, Spot } from './spots';
 import { MAX, MIN_PRICE, parseDraft, VendorType } from './vendor';
@@ -43,14 +43,14 @@ export type Stat = { day: string; kind: EventKind; n: number };
 export type VendorSpace = { spot: ManagedSpot; reviews: VendorReview[]; stats: Stat[] };
 
 export const MAX_REPLY = 500;
-export const MAX_MENU = 30;
+export const MAX_MENU = 60;
 export const MAX_ITEM_NAME = 60;
 export const MAX_CLOSURE_DAYS = 90;
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '');
 const day = (x: unknown) => (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? x.slice(0, 10) : null);
 const time = (x: unknown) => Date.parse(text(x)) || 0;
-const items = (x: unknown): MenuItem[] => (Array.isArray(x) ? x.filter((d): d is MenuItem => typeof d?.name === 'string' && Number.isFinite(d?.price)) : []);
+const items = parseMenuItems;
 
 /** Réponse de `vendor_space()`. `null` : ce compte n'a pas de spot. */
 export function parseSpace(raw: any): VendorSpace | null {
@@ -148,10 +148,14 @@ export const unreadCount = (list: Notice[], seenAt: number) => list.filter((n) =
 
 /* ---------- Menu ---------- */
 /** Les prix sont des textes pendant la saisie. */
-export type ItemInput = { name: string; price: string };
+export type ItemInput = { name: string; price: string; note?: string };
 
-export function itemError({ name, price }: ItemInput) {
-  if (name.trim().length < 2 || name.trim().length > MAX_ITEM_NAME) return 'Écris le nom du plat.';
+/** « le plat », « la boisson »… pour les messages. */
+const THE: Record<MenuKind, string> = { plat: 'du plat', accompagnement: 'de l’accompagnement', boisson: 'de la boisson', dessert: 'du dessert' };
+
+export function itemError({ name, price, note = '' }: ItemInput, kind: MenuKind = 'plat') {
+  if (name.trim().length < 2 || name.trim().length > MAX_ITEM_NAME) return `Écris le nom ${THE[kind]}.`;
+  if (note.trim().length > MAX_NOTE) return `La précision est trop longue (${MAX_NOTE} caractères au plus).`;
   const n = Number(price);
   return /^\d{1,6}$/.test(price) && n >= MIN_PRICE && n <= MAX.price ? null : `Écris un prix entre ${MIN_PRICE} et 200 000 F.`;
 }
@@ -162,8 +166,9 @@ export function rangeError(min: string, max: string) {
   return Number(min) > Number(max) ? 'Le premier prix doit être le plus petit.' : null;
 }
 
-/** Retire un plat en gardant l'étoile sur le même ; si c'était lui, elle passe au premier. */
+/** Retire une ligne en gardant l'étoile sur le même plat ; si c'était lui, elle passe au premier plat. */
 export function removeItem(menu: MenuItem[], star: number, index: number) {
   const next = menu.filter((_, i) => i !== index);
-  return { menu: next, star: index === star ? 0 : index < star ? star - 1 : star };
+  if (index !== star) return { menu: next, star: index < star ? star - 1 : star };
+  return { menu: next, star: Math.max(0, next.findIndex((m) => kindOf(m) === 'plat')) };
 }

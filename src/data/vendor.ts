@@ -35,6 +35,19 @@ export type SpotDraft = {
 
 export type MySpot = { id: string; draft: SpotDraft; published: boolean; refusal: string };
 
+/** Un des spots du compte (un restaurateur peut en gérer plusieurs). `active` : celui que la gestion affiche. */
+export type SpotSummary = { id: string; name: string; commune: string; published: boolean; refusal: string; active: boolean };
+/** Même limite que le serveur. */
+export const MAX_SPOTS = 5;
+
+export function parseSpotSummary(raw: any): SpotSummary | null {
+  if (typeof raw?.id !== 'string' || !raw.id) return null;
+  return { id: raw.id, name: text(raw.name), commune: text(raw.commune), published: raw.published === true, refusal: text(raw.refusal), active: raw.active === true };
+}
+
+/** « En ligne », « En vérification » ou « À corriger ». */
+export const spotStatus = (s: Pick<SpotSummary, 'published' | 'refusal'>) => (s.published ? 'En ligne' : s.refusal ? 'À corriger' : 'En vérification');
+
 export const MAX = { name: 60, address: 120, landmark: 120, dish: 40, price: 200000 };
 export const MIN_PRICE = 100;
 
@@ -111,13 +124,15 @@ export function stepError(draft: SpotDraft, step: Step): string | null {
 
 export const firstInvalidStep = (draft: SpotDraft) => STEPS.find((s) => stepError(draft, s)) ?? null;
 
-export const toPayload = (d: SpotDraft) => ({
+/** `adding` : un spot de plus sur le même compte, au lieu de la fiche du spot actif. */
+export const toPayload = (d: SpotDraft, adding = false) => ({
   name: d.name.trim(), type: d.type, commune: d.commune, address: d.address.trim(), landmark: d.landmark.trim(),
   phone: d.phone ? `+225${d.phone}` : '',
   hours: d.hours, dine_in: d.dineIn, takeaway: d.takeaway, delivery: d.delivery,
   price_min: Number(d.priceMin), price_max: Number(d.priceMax),
   dish_name: d.dishName.trim(), dish_price: d.dishName.trim() ? Number(d.dishPrice) : null,
   latitude: d.position?.latitude, longitude: d.position?.longitude,
+  ...(adding ? { new: true } : {}),
 });
 
 const text = (x: unknown) => (typeof x === 'string' ? x : '');

@@ -308,6 +308,65 @@ test('vendeur : un seul spot, modifiable avant validation, figé ensuite ; le re
   assert.deepEqual([live.name, live.address, Number(live.rating), Number(live.reviews), live.is_test], ['Nouveau nom', 'Rue des tests · face à la pharmacie', 0, 0, false]);
 });
 
+test('plusieurs spots : ajout, spot actif, gestion de chacun, 5 au plus, jamais ceux d’un autre', async () => {
+  const { db, as } = await database();
+  const add = (patch) => submit({ ...patch, new: true });
+  const one = (await as('authenticated', A, submit({ name: 'Premier' }))).rows[0].id;
+  await db.exec(`update public.spots set published = true where id = '${one}'`);
+  // Un spot en ligne ne change pas ; en ajouter un autre est permis et devient le spot actif.
+  await assert.rejects(as('authenticated', A, submit({ name: 'Autre chose' })), /Spot déjà en ligne/);
+  const two = (await as('authenticated', A, add({ name: 'Deuxième', commune: 'Marcory' }))).rows[0].id;
+  assert.notEqual(one, two);
+  assert.deepEqual((await mySpot(as, A)).map((s) => [s.id, s.published]), [[two, false]]);
+  const list = async (uid) => (await as('authenticated', uid, 'select * from public.my_spots()')).rows;
+  assert.deepEqual((await list(A)).map((s) => [s.id, s.name, s.active]), [[two, 'Deuxième', true], [one, 'Premier', false]]);
+  assert.equal((await list(B)).length, 0);
+  // Le spot actif peut être corrigé tant qu'il n'est pas en ligne, sans toucher à l'autre.
+  assert.equal((await as('authenticated', A, submit({ name: 'Deuxième bis' }))).rows[0].id, two);
+  assert.equal((await db.query(`select name from public.spots where id = '${one}'`)).rows[0].name, 'Premier');
+  // Changer de spot : l'espace vendeur suit.
+  await as('authenticated', A, `select public.vendor_switch_spot('${one}')`);
+  assert.deepEqual((await mySpot(as, A)).map((s) => s.id), [one]);
+  assert.equal((await as('authenticated', A, 'select public.vendor_space() as s')).rows[0].s.spot.id, one);
+  await as('authenticated', A, `select public.vendor_save_phone('+2250700000001')`);
+  assert.deepEqual((await db.query(`select id, phone from public.spots where owner_id = '${A}' order by id`)).rows.map((r) => !!r.phone).sort(), [false, true]);
+  assert.equal((await db.query(`select phone from public.spots where id = '${one}'`)).rows[0].phone, '+2250700000001');
+  // Le spot actif non publié : la gestion est refusée, l'autre reste accessible après un retour.
+  await as('authenticated', A, `select public.vendor_switch_spot('${two}')`);
+  await assert.rejects(as('authenticated', A, 'select public.vendor_close(null)'), /pas encore en ligne/);
+  // Les spots d'un autre compte sont hors de portée.
+  await assert.rejects(as('authenticated', B, `select public.vendor_switch_spot('${one}')`), /Spot introuvable/);
+  await assert.rejects(as('authenticated', A, `select public.vendor_switch_spot('inconnu')`), /Spot introuvable/);
+  await denied(as('anon', null, 'select * from public.my_spots()'));
+  await denied(as('authenticated', A, `update public.profiles set active_spot = '${one}'`));
+  // Sans choix valable, on retombe sur le plus ancien.
+  await db.exec(`update public.profiles set active_spot = 'v-effacé' where id = '${A}'`);
+  assert.deepEqual((await mySpot(as, A)).map((s) => s.id), [one]);
+  // 5 spots au plus.
+  for (const n of [3, 4, 5]) await as('authenticated', A, add({ name: `Spot ${n}` }));
+  await assert.rejects(as('authenticated', A, add({ name: 'Sixième' })), /Trop de spots/);
+  assert.equal((await list(A)).length, 5);
+  // Un autre compte n'est pas touché par la limite.
+  assert.equal((await as('authenticated', B, add({ name: 'Chez B' }))).rows.length, 1);
+  // L'équipe voit tous les spots d'un utilisateur sans erreur.
+  await db.exec(`insert into auth.users (id, phone) values ('${BOSS}', '2250700000009')`);
+  await db.exec(`insert into public.admins (user_id, role) values ('${BOSS}', 'admin')`);
+  const user = (await as('authenticated', BOSS, `select public.admin_user('${A}') as u`)).rows[0].u;
+  assert.equal(user.spots.length, 5);
+  assert.ok(user.spot.id);
+  const users = (await as('authenticated', BOSS, 'select public.admin_users() as u')).rows[0].u;
+  assert.equal(users.find((u) => u.id === A).vendor, true);
+});
+
+test('plusieurs spots : un avis ne peut pas viser un spot de son propre compte', async () => {
+  const { db, as } = await database();
+  const one = (await as('authenticated', A, submit({ name: 'Un' }))).rows[0].id;
+  const two = (await as('authenticated', A, submit({ name: 'Deux', new: true }))).rows[0].id;
+  await db.exec(`update public.spots set published = true where owner_id = '${A}'`);
+  for (const id of [one, two])
+    await assert.rejects(as('authenticated', A, `insert into public.reviews (spot_id, stars) values ('${id}', 5)`), /Pas d’avis sur son propre spot/);
+});
+
 test('vendeur : pas d’avis sur son propre spot ; le spot part avec le compte', async () => {
   const { db, as } = await database();
   const { id } = (await as('authenticated', A, submit())).rows[0];
@@ -355,6 +414,38 @@ test('gestion : réservée au propriétaire d’un spot en ligne', async () => {
     await denied(as('authenticated', A, sql));
 });
 
+test('menu complet : accompagnements, boissons et desserts ; seuls les plats alimentent la fiche rapide', async () => {
+  const { as, id } = await live();
+  const run = (sql) => as('authenticated', A, sql);
+  const menu = [
+    { name: 'Boisson fraîche', price: 500, kind: 'boisson', note: '33 cl' },
+    { name: 'Porc rôti', price: 4000, note: 'Servi avec alloco, frites ou igname' },
+    { name: 'Alloco', price: 1000, kind: 'accompagnement' },
+    { name: 'Côtes grillées', price: 3500 },
+    { name: 'Salade de fruits', price: 800, kind: 'dessert' },
+  ];
+  await run(`select public.vendor_save_menu(${json(menu)}, 1, 500, 4000)`);
+  let shown = (await spots(as)).find((s) => s.id === id);
+  assert.deepEqual(shown.menu, menu);
+  assert.deepEqual(shown.dishes, [{ name: 'Porc rôti', price: 4000 }, { name: 'Côtes grillées', price: 3500 }]);
+  // Une étoile posée sur une boisson (ancienne version de l'application) retombe sur le premier plat.
+  await run(`select public.vendor_save_menu(${json(menu)}, 0, 500, 4000)`);
+  shown = (await spots(as)).find((s) => s.id === id);
+  assert.equal(shown.dishes[0].name, 'Porc rôti');
+  // Un menu sans plat : la fiche rapide est vide, le menu reste.
+  await run(`select public.vendor_save_menu(${json([menu[0], menu[2]])}, 0, 500, 900)`);
+  shown = (await spots(as)).find((s) => s.id === id);
+  assert.deepEqual([shown.dishes.length, shown.menu.length], [0, 2]);
+  // Chaque ligne est revérifiée : catégorie inconnue, précision trop longue, ligne qui n'est pas un objet, 60 lignes au plus.
+  for (const bad of [[{ name: 'Bière', price: 900, kind: 'alcool' }], [{ name: 'Bière', price: 900, kind: 'boisson', note: 'x'.repeat(81) }], ['Bière'], Array(61).fill({ name: 'Eau', price: 300, kind: 'boisson' })])
+    await assert.rejects(run(`select public.vendor_save_menu(${json(bad)}, 0, 500, 900)`), /SPOT_INVALIDE menu/);
+  await run(`select public.vendor_save_menu(${json(Array(60).fill({ name: 'Eau', price: 300, kind: 'boisson' }))}, 0, 300, 900)`);
+  // Une précision vide ou un « plat » écrit en toutes lettres n'ajoute rien de plus.
+  await run(`select public.vendor_save_menu(${json([{ name: 'Alloco', price: 1000, kind: 'plat', note: '  ' }])}, 0, 500, 900)`);
+  shown = (await spots(as)).find((s) => s.id === id);
+  assert.deepEqual(shown.menu, [{ name: 'Alloco', price: 1000 }]);
+});
+
 test('gestion : horaires, fermeture, téléphone et menu s’appliquent tout de suite, après vérification', async () => {
   const { as, id, space } = await live();
   const run = (sql) => as('authenticated', A, sql);
@@ -368,7 +459,7 @@ test('gestion : horaires, fermeture, téléphone et menu s’appliquent tout de 
   await run(`select public.vendor_save_menu(${json(menu)}, 2, 500, 4000)`);
   for (const [m, star, min, max, what] of [
     [[{ name: 'x', price: 500 }], 0, 500, 900, 'menu'], [[{ name: 'Plat', price: 5 }], 0, 500, 900, 'menu'], [[{ name: 'Plat', price: '1e3' }], 0, 500, 900, 'menu'],
-    [Array(31).fill({ name: 'Plat', price: 500 }), 0, 500, 900, 'menu'], [menu, 4, 500, 900, 'menu'], [menu, -1, 500, 900, 'menu'], [menu, 0, 900, 500, 'price'],
+    [Array(61).fill({ name: 'Plat', price: 500 }), 0, 500, 900, 'menu'], [menu, 4, 500, 900, 'menu'], [menu, -1, 500, 900, 'menu'], [menu, 0, 900, 500, 'price'],
   ]) await assert.rejects(run(`select public.vendor_save_menu(${json(m)}, ${star}, ${min}, ${max})`), new RegExp(`SPOT_INVALIDE ${what}`));
   let shown = (await spots(as)).find((s) => s.id === id);
   assert.deepEqual([shown.hours[0], shown.phone, shown.price_min, shown.price_max, shown.menu.length], [{ open: 9, close: 18 }, '+2250700000009', 500, 4000, 4]);
@@ -461,8 +552,9 @@ test('vidéos : envoi réservé aux vendeurs, chacun dans son dossier, nombre li
   await refusedByRules(upload(as, B, file(A)));
   await refusedByRules(upload(as, A, file(B)));
   for (const bad of ['x.mp4', `${A}/../x.mp4`, `${A}/sous/x.mp4`, `${A}/x.exe`]) await refusedByRules(upload(as, A, bad));
-  for (let i = 0; i < 10; i++) await upload(as, A, file(A, `v${i}.mp4`));
-  await refusedByRules(upload(as, A, file(A, 'v10.mp4')));
+  // 6 vidéos par spot, 5 spots au plus : 40 fichiers par compte laissent de la marge aux essais refusés.
+  for (let i = 0; i < 40; i++) await upload(as, A, file(A, `v${i}.mp4`));
+  await refusedByRules(upload(as, A, file(A, 'v40.mp4')));
   await denied(as('anon', null, 'select * from public.spot_videos'));
   await denied(as('authenticated', A, "update public.spot_videos set status = 'approved'"));
 });

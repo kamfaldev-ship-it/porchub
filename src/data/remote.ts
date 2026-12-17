@@ -1,12 +1,13 @@
 /** Spots, avis, signalements, blocages et favoris en ligne. `undefined` = le serveur n'a pas répondu. */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Result } from '@/auth/backend';
+import { parseMenuItems } from './details';
 import type { MenuItem, Review } from './details';
 import { Offer, parseOffer } from './offers';
 import { Blocked, CRITERIA_NAMES, FavList, MyReview, parseLists } from './me';
 import { EventKind, Identity, parseSpace, VendorSpace } from './space';
 import { DayHours, isSpotType, Spot } from './spots';
-import { MySpot, parseMySpot, SpotDraft, toPayload } from './vendor';
+import { MySpot, parseMySpot, parseSpotSummary, SpotDraft, SpotSummary, toPayload } from './vendor';
 import { LocalVideo, Media, parseVideo, VendorVideo } from './videos';
 import { readVideo } from '@/lib/readVideo';
 import { videoStore } from '@/lib/videoStore';
@@ -31,7 +32,12 @@ export type Remote = {
   saveLibrary: (lists: FavList[]) => Promise<boolean>;
   /** Le spot inscrit par ce compte ; `null` : aucun. */
   mySpot: () => Promise<MySpot | null | undefined>;
-  submitSpot: (draft: SpotDraft) => Promise<Result>;
+  /** `adding` : ajoute un spot au compte au lieu de corriger le spot actif. */
+  submitSpot: (draft: SpotDraft, adding?: boolean) => Promise<Result>;
+  /** Tous les spots du compte (le spot actif d'abord) ; `undefined` : lecture impossible. */
+  mySpots: () => Promise<SpotSummary[] | undefined>;
+  /** Choisit le spot que la gestion affiche et modifie. */
+  switchSpot: (id: string) => Promise<Result>;
   /** Les réponses des vendeurs aux avis d'un spot. */
   replies: (spotId: string) => Promise<Reply[]>;
   /** Les réponses reçues par mes avis ; `undefined` si une lecture échoue. */
@@ -90,7 +96,7 @@ export function parseSpot(row: any): Spot | null {
     latitude: row.latitude, longitude: row.longitude,
     rating: Number(row.rating), reviews: Number(row.reviews),
     priceMin: row.price_min, priceMax: row.price_max,
-    dishes: row.dishes, menu: isDishes(row.menu) ? row.menu : undefined, hours,
+    dishes: row.dishes, menu: isDishes(row.menu) ? parseMenuItems(row.menu) : undefined, hours,
     delivery: row.delivery === true, takeaway: row.takeaway === true,
     equipments: Array.isArray(row.equipments) ? row.equipments : [],
     topRated: row.top_rated === true,
@@ -259,7 +265,15 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         if (error || !Array.isArray(data)) return undefined;
         return data.length ? (parseMySpot(data[0]) ?? undefined) : null;
       }),
-    submitSpot: (draft) => call('submit_spot', { p: toPayload(draft) }),
+    submitSpot: (draft, adding) => call('submit_spot', { p: toPayload(draft, adding === true) }),
+    mySpots: () =>
+      attempt(nothing, async () => {
+        if (!(await userId())) return undefined;
+        const { data, error } = await client.rpc('my_spots');
+        if (error || !Array.isArray(data)) return undefined;
+        return data.map(parseSpotSummary).filter((x): x is SpotSummary => x !== null);
+      }),
+    switchSpot: (id) => call('vendor_switch_spot', { p_id: id }),
     replies: (spotId) =>
       attempt((): Reply[] => [], async () => {
         const { data, error } = await client.rpc('spot_replies', { p_spot: spotId });
@@ -369,6 +383,8 @@ export const localRemote: Remote = {
   saveLibrary: async () => true,
   mySpot: async () => null,
   submitSpot: async () => ok,
+  mySpots: async () => [],
+  switchSpot: async () => ok,
   replies: async () => [],
   myReplies: async () => [],
   recordEvent: async () => {},

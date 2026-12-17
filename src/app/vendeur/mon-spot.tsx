@@ -10,6 +10,7 @@ import { back } from '@/nav';
 import { useMe } from '@/state/me';
 import { useSpots } from '@/state/spots';
 import { useMySpot } from '@/state/useMySpot';
+import { useMySpots } from '@/state/useMySpots';
 import { useVendor } from '@/state/vendor';
 import { Btn } from '@/ui/Btn';
 import { Mascot, Mood } from '@/ui/Mascot';
@@ -65,11 +66,12 @@ function Suivi() {
 }
 
 function Found({ spot, fresh, checking, onCheck }: { spot: MySpot; fresh: boolean; checking: boolean; onCheck: () => void }) {
-  const { change } = useVendor();
+  const { begin } = useVendor();
+  const { spots } = useMySpots();
   const d = spot.draft;
   const refused = !spot.published && !!spot.refusal;
   const edit = () => {
-    change(() => d);
+    begin(d, false);
     router.push('/vendeur/spot');
   };
 
@@ -112,6 +114,7 @@ function Found({ spot, fresh, checking, onCheck }: { spot: MySpot; fresh: boolea
           <Btn label={checking ? 'Vérification…' : 'Actualiser'} kind="ghost" block disabled={checking} onPress={onCheck} />
         </>
       )}
+      <Btn label={spots && spots.length > 1 ? `Mes spots (${spots.length})` : 'Ajouter un autre spot'} icon="map" kind="outline" block onPress={() => router.push('/vendeur/spots')} />
     </>
   );
 }

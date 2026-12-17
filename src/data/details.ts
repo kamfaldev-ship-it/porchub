@@ -2,7 +2,50 @@
 import { MENUS } from './menus';
 import type { Spot } from './spots';
 
-export type MenuItem = { name: string; price: number };
+/** Les quatre rubriques du menu. Une ligne sans rubrique est un plat (anciens menus). */
+export const MENU_KINDS = ['plat', 'accompagnement', 'boisson', 'dessert'] as const;
+export type MenuKind = (typeof MENU_KINDS)[number];
+/** `note` : précision courte (« servi avec alloco ou frites », « 33 cl »). */
+export type MenuItem = { name: string; price: number; kind?: MenuKind; note?: string };
+export const MAX_NOTE = 80;
+export const kindOf = (item: MenuItem): MenuKind => item.kind ?? 'plat';
+
+/** Textes de chaque rubrique, et quelques idées pour aller vite (boissons et accompagnements d'Abidjan). */
+export const MENU_SECTIONS: Record<MenuKind, { title: string; add: string; nameLabel: string; noteLabel: string; notePlaceholder: string; namePlaceholder: string; suggestions: string[]; sheet: [string, string] }> = {
+  plat: {
+    title: 'Plats', add: 'Ajouter un plat', nameLabel: 'Nom du plat', namePlaceholder: 'Porc braisé, demi-portion',
+    noteLabel: 'Servi avec (facultatif)', notePlaceholder: 'Alloco, frites ou igname', suggestions: [], sheet: ['Nouveau plat', 'Modifier le plat'],
+  },
+  accompagnement: {
+    title: 'Accompagnements', add: 'Ajouter un accompagnement', nameLabel: 'Nom de l’accompagnement', namePlaceholder: 'Alloco',
+    noteLabel: 'Précision (facultatif)', notePlaceholder: 'Portion, en supplément…',
+    suggestions: ['Alloco', 'Frites', 'Igname', 'Attiéké', 'Riz', 'Banane plantain', 'Salade'], sheet: ['Nouvel accompagnement', 'Modifier l’accompagnement'],
+  },
+  boisson: {
+    title: 'Boissons', add: 'Ajouter une boisson', nameLabel: 'Nom de la boisson', namePlaceholder: 'Coca-Cola',
+    noteLabel: 'Format (facultatif)', notePlaceholder: '33 cl, bouteille 65 cl…',
+    suggestions: ['Coca-Cola', 'Fanta', 'Sprite', 'Vody', 'Eau minérale', 'Jus de bissap', 'Beaufort', 'Flag', 'Bock', 'Desperados', 'Heineken'], sheet: ['Nouvelle boisson', 'Modifier la boisson'],
+  },
+  dessert: {
+    title: 'Desserts', add: 'Ajouter un dessert', nameLabel: 'Nom du dessert', namePlaceholder: 'Salade de fruits',
+    noteLabel: 'Précision (facultatif)', notePlaceholder: 'Nature, au miel…', suggestions: ['Salade de fruits', 'Glace', 'Gâteau', 'Beignets'], sheet: ['Nouveau dessert', 'Modifier le dessert'],
+  },
+};
+
+/** Relit un menu venu du serveur : une ligne abîmée est écartée, une rubrique ou une précision inconnue est ignorée. */
+export function parseMenuItems(x: unknown): MenuItem[] {
+  if (!Array.isArray(x)) return [];
+  return x.flatMap((d): MenuItem[] => {
+    if (typeof d?.name !== 'string' || !Number.isFinite(d?.price)) return [];
+    const kind = MENU_KINDS.find((k) => k === d.kind);
+    const note = typeof d.note === 'string' ? d.note.trim().slice(0, MAX_NOTE) : '';
+    return [{ name: d.name, price: d.price, ...(kind && kind !== 'plat' ? { kind } : {}), ...(note ? { note } : {}) }];
+  });
+}
+
+/** Les rubriques non vides, dans l'ordre du menu. */
+export const menuSections = (menu: MenuItem[]) =>
+  MENU_KINDS.map((kind) => ({ kind, title: MENU_SECTIONS[kind].title, items: menu.filter((m) => kindOf(m) === kind) })).filter((s) => s.items.length > 0);
 export type Review = {
   id: string;
   /** Identifiant du compte, ou `demo:…` pour un avis d'exemple. */

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Linking } from 'react-native';
 import { resetTracking, track } from '@/data/events';
-import { countedShares, weekHours } from '@/data/details';
+import { countedShares, kindOf, menuSections, parseMenuItems, weekHours } from '@/data/details';
 import { openStatus } from '@/data/logic';
 import { server } from '@/data/server';
 import { addDays, dailyViews, frenchDay, itemError, notices, parseSpace, periodTotal, rangeError, removeItem, reviewsFor, Stat, timeAgo, todayStatus, unreadCount, VendorSpace } from '@/data/space';
@@ -219,6 +219,61 @@ describe('écrans de gestion', () => {
     await press('Enregistrer');
     await wait();
     expect(spies.saveMenu).toHaveBeenLastCalledWith([{ name: 'Kédjenou', price: 4000 }, { name: 'Côtes grillées', price: 3000 }], 1, 1000, 7000);
+  });
+
+  test('menu complet : rubriques relues sans rien inventer', () => {
+    const menu = parseMenuItems([
+      { name: 'Porc rôti', price: 4000, note: '  Servi avec alloco ou frites  ' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' },
+      { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' }, { name: 'Mystère', price: 300, kind: 'alcool' }, { name: 'Sans prix' }, 'x', { name: 'Plat écrit', price: 900, kind: 'plat', note: ' ' },
+    ]);
+    expect(menu).toEqual([
+      { name: 'Porc rôti', price: 4000, note: 'Servi avec alloco ou frites' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' },
+      { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' }, { name: 'Mystère', price: 300 }, { name: 'Plat écrit', price: 900 },
+    ]);
+    expect(menu.map(kindOf)).toEqual(['plat', 'accompagnement', 'boisson', 'plat', 'plat']);
+    expect(menuSections(menu).map((x) => [x.title, x.items.length])).toEqual([['Plats', 3], ['Accompagnements', 1], ['Boissons', 1]]);
+    expect(parseMenuItems(null)).toEqual([]);
+    expect(parseSpace({ ...RAW, spot: { ...RAW.spot, menu: [{ name: 'Alloco', price: 1000, kind: 'accompagnement' }, { name: 'Kédjenou', price: 4000 }] } })?.spot.menu).toEqual([{ name: 'Alloco', price: 1000, kind: 'accompagnement' }, { name: 'Kédjenou', price: 4000 }]);
+  });
+
+  test('menu complet : messages par rubrique ; l’étoile retombe sur un plat', () => {
+    expect(itemError({ name: '', price: '500' }, 'boisson')).toBe('Écris le nom de la boisson.');
+    expect(itemError({ name: 'x', price: '500' }, 'accompagnement')).toBe('Écris le nom de l’accompagnement.');
+    expect(itemError({ name: 'Vody', price: '500', note: 'x'.repeat(81) }, 'boisson')).toMatch(/précision est trop longue/);
+    expect(itemError({ name: 'Vody', price: '500', note: '33 cl' }, 'boisson')).toBeNull();
+    const menu = [{ name: 'Vody', price: 500, kind: 'boisson' as const }, { name: 'Porc', price: 4000 }, { name: 'Alloco', price: 1000, kind: 'accompagnement' as const }, { name: 'Côtes', price: 3500 }];
+    expect(removeItem(menu, 1, 1)).toEqual({ menu: [menu[0], menu[2], menu[3]], star: 2 });
+    expect(removeItem(menu, 1, 0).star).toBe(0);
+    expect(removeItem(menu.slice(0, 3), 1, 1).star).toBe(0);
+  });
+
+  test('16 · menu complet : boissons et accompagnements avec idées et précisions', async () => {
+    const spies = online();
+    await start('/vendeur/gestion/menu');
+    for (const title of ['Plats', 'Accompagnements', 'Boissons', 'Desserts']) expect(screen.getByRole('header', { name: title })).toBeTruthy();
+    await press('Ajouter une boisson');
+    await press('Ajouter');
+    expect(sees('Écris le nom de la boisson.')).toBe(true);
+    await press('Choisir Vody');
+    expect(screen.getByLabelText('Nom de la boisson').props.value).toBe('Vody');
+    await type('Prix (F)', '500');
+    await type('Format (facultatif)', '33 cl');
+    await press('Ajouter');
+    await press('Ajouter un accompagnement');
+    await press('Choisir Alloco');
+    await type('Prix (F)', '1000');
+    await press('Ajouter');
+    await press('Modifier Kédjenou');
+    await type('Servi avec (facultatif)', 'Alloco, frites ou igname');
+    await press('Valider le plat');
+    expect(sees('Vody')).toBe(true);
+    expect(sees('33 cl')).toBe(true);
+    await press('Enregistrer');
+    await wait();
+    expect(spies.saveMenu).toHaveBeenLastCalledWith([
+      { name: 'Alloco', price: 1000 }, { name: 'Kédjenou', price: 4000, note: 'Alloco, frites ou igname' },
+      { name: 'Vody', price: 500, kind: 'boisson', note: '33 cl' }, { name: 'Alloco', price: 1000, kind: 'accompagnement' },
+    ], 1, 1000, 6000);
   });
 
   test('nom et adresse : envoyés pour vérification', async () => {

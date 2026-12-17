@@ -55,7 +55,7 @@ function Fiche({ space }: { space: VendorSpace }) {
         <Row first icon="home" label="Nom, commune, adresse" value={spot.pendingIdentity ? 'En vérification' : spot.name} onPress={() => router.push('/vendeur/gestion/coordonnees')} />
         <Row icon="phone" label="Téléphone et WhatsApp" value={spot.phone ? formatPhone(spot.phone) : 'Aucun'} onPress={() => setEditingPhone(true)} />
         <Row icon="clock" label="Horaires" onPress={() => router.push('/vendeur/gestion/horaires')} />
-        <Row icon="list" label="Menu et prix" value={`${spot.menu.length} ${spot.menu.length > 1 ? 'plats' : 'plat'}`} onPress={() => router.push('/vendeur/gestion/menu')} />
+        <Row icon="list" label="Menu et prix" value={`${spot.menu.length} ${spot.menu.every((m) => !m.kind) ? (spot.menu.length > 1 ? 'plats' : 'plat') : spot.menu.length > 1 ? 'lignes' : 'ligne'}`} onPress={() => router.push('/vendeur/gestion/menu')} />
         <Row icon="zap" label="Offre du jour" onPress={() => router.push('/vendeur/gestion/offre')} />
         <Row icon="video" label="Vidéos" value={`${live} ${live > 1 ? 'publiées' : 'publiée'}`} onPress={() => router.push('/vendeur/video/galerie')} />
       </Rows>

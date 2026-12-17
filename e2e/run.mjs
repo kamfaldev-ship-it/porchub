@@ -1073,9 +1073,16 @@ async function vendeur(viewport, label) {
     await shot('v16-plat');
     await button('Ajouter').click(); await pause();
     await button('Choisir Côtes grillées comme plat phare').click();
+    // Menu complet : une boisson avec son format, à côté des plats.
+    await button('Ajouter une boisson').click(); await pause();
+    await button('Choisir Vody').click();
+    await field('Prix (F)').fill('500');
+    await field('Format (facultatif)').fill('33 cl');
+    await shot('v16-boisson');
+    await button('Ajouter').click(); await pause();
     await shot('v16-menu');
     await button('Enregistrer').click(); await at('/vendeur/gestion/fiche');
-    check(spot.dishes[0]?.name === 'Côtes grillées' && spot.menu?.length === 2, `menu non enregistré : ${JSON.stringify(spot.dishes)}`);
+    check(spot.dishes[0]?.name === 'Côtes grillées' && spot.menu?.length === 3 && spot.menu[2].kind === 'boisson' && spot.dishes.length === 2, `menu non enregistré : ${JSON.stringify(spot.menu)}`);
 
     await videos();
     await tab('Ma fiche').click(); await at('/vendeur/gestion/fiche');
@@ -1129,6 +1136,7 @@ async function vendeur(viewport, label) {
     await shot('v-client-fiche');
     await button('Horaires, menu et infos').click(); await pause();
     check((await sees('Fermé exceptionnellement')) && (await sees('Côtes grillées')), 'le client ne voit pas la fermeture ou le menu');
+    check((await sees('Boissons')) && (await sees('Vody')) && (await sees('33 cl')), 'le client ne voit pas la boisson et son format');
     await shot('v-client-infos');
     check(supabase.db.events.some((e) => e.kind === 'view'), 'la vue du client n’est pas comptée');
     supabase.db.vendorSpots[0].closed_until = null;
@@ -1146,6 +1154,21 @@ async function vendeur(viewport, label) {
     await go('/vendeur/gestion');
     check(supabase.db.vendorSpots[0].owner === owner && (await page.getByLabel('Vues : 1 sur 7 jours').count()) === 1, 'les chiffres du vendeur ne bougent pas');
     await shot('v13-avec-vue');
+
+    // Plusieurs spots sur le même compte : un deuxième, en vérification ; on passe de l'un à l'autre.
+    check(!(await sees('Changer de spot')), 'avec un seul spot, « Changer de spot » ne doit pas s’afficher');
+    supabase.db.vendorSpots.push({ ...spot, id: 'v-second', name: 'Deuxième spot', commune: 'Marcory', published: false, refusal: '' });
+    await go('/vendeur/spots');
+    check((await sees(spot.name)) && (await sees('Deuxième spot')) && (await sees('Marcory · En vérification')) && (await sees('Affiché')), 'la liste « Mes spots » est fausse');
+    await shot('v-mes-spots');
+    await page.getByRole('button', { name: /Deuxième spot/ }).click(); await at('/vendeur/mon-spot');
+    check((await sees('Deuxième spot')) && (await sees('En attente de vérification')), 'le spot choisi n’est pas affiché');
+    await go('/vendeur/gestion'); await at('/vendeur/mon-spot');
+    await page.getByRole('button', { name: 'Mes spots (2)' }).click(); await at('/vendeur/spots');
+    await page.getByRole('button', { name: new RegExp(spot.name) }).click(); await at('/vendeur/gestion');
+    check((await sees(spot.name)) && (await page.getByRole('button', { name: /Changer de spot/ }).count()) === 1, 'retour au premier spot impossible');
+    await shot('v-deux-spots');
+    supabase.db.vendorSpots.pop();
     await alertes(spot.id);
     await go('/vendeur/mon-spot');
   }
