@@ -4,15 +4,20 @@
  *
  * Appel : POST /functions/v1/compte  { "action": "...", ... }  (en-tête Authorization facultatif selon l'action)
  * Secrets (Supabase › Edge Functions › Secrets), jamais dans le code :
- *   COMPTE_POIVRE   texte aléatoire long (au moins 32 caractères), fixé une fois pour toutes
+ *   COMPTE_POIVRE      texte aléatoire long (au moins 32 caractères), fixé une fois pour toutes
+ *   VERIFYWAY_API_KEY  clé d'API VerifyWay (code WhatsApp). Sans elle, l'envoi du code échoue : laisser
+ *                      l'interrupteur `otp_inscription` éteint tant qu'elle n'est pas posée.
  * SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis par Supabase.
  * Déploiement : supabase functions deploy compte --no-verify-jwt
  */
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { verifywayClient } from '../_shared/verifyway.ts';
 import { type Deps, traiter } from './logique.ts';
 
 const env = (name: string) => Deno.env.get(name) ?? '';
 const admin = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false, autoRefreshToken: false } });
+
+const verifyway = verifywayClient(env('VERIFYWAY_API_KEY'));
 
 const lancer = async <T>(p: PromiseLike<{ data: T; error: unknown }>) => {
   const { data, error } = await p;
@@ -53,6 +58,17 @@ const deps: Deps = {
   journal: async (adminId, action, cible, detail) => {
     await lancer(admin.from('admin_log').insert({ admin_id: adminId, action, target_type: 'user', target_id: cible, detail }));
   },
+  otpActif: async () => ((await lancer(admin.from('server_flags').select('enabled').eq('key', 'otp_inscription').maybeSingle())) as { enabled: boolean } | null)?.enabled === true,
+  lireOtp: async (tel) => await lancer(admin.from('codes_otp').select('empreinte, expire, essais, envoye, envois, fenetre').eq('phone', tel).maybeSingle()),
+  ecrireOtp: async (tel, o) => { await lancer(admin.from('codes_otp').upsert({ phone: tel, ...o })); },
+  effacerOtp: async (tel) => { await lancer(admin.from('codes_otp').delete().eq('phone', tel)); },
+  async envoyerOtp(tel, code) {
+    // Clé d'idempotence : un envoi rejoué dans la même minute ne part qu'une fois chez VerifyWay.
+    const envoi = await verifyway.send(tel, code, `porchub-${tel}-${Math.floor(Date.now() / 60_000)}`);
+    if (!envoi.ok) console.error('compte otp', envoi.raison, envoi.message); // visible dans les journaux de la fonction, sans le code
+    return envoi;
+  },
+  marquerVerifie: async (id, tel) => { await lancer(admin.from('profiles').update({ phone_verified: true, verified_phone: `+${tel}` }).eq('id', id)); },
 };
 
 const CORS = {

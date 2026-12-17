@@ -2,7 +2,8 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { auth } from '@/auth';
-import { checkCode, checkCodes, checkName, checkPhones, DigitsField, ModeSwitch, NameField, openSupport, PhoneField, TextLink, useAction } from '@/auth/credentials';
+import { checkCode, checkCodes, checkName, checkOtp, checkPhones, CodeStep, DigitsField, ModeSwitch, NameField, openSupport, PhoneField, TextLink, useAction, useCooldown } from '@/auth/credentials';
+import type { Result } from '@/auth/backend';
 import { isValidPhone, phoneDigits, signIn } from '@/data/me';
 import { useMe } from '@/state/me';
 import { colors, fonts } from '@/ui/theme';
@@ -10,7 +11,8 @@ import { Note, VendorStep, vendorText } from '@/ui/VendorStep';
 
 /**
  * Vendeur 02 · Compte vendeur : numéro WhatsApp + code à 4 chiffres (comme une application bancaire).
- *   - pas connecté : création (prénom, numéro ×2, code ×2) ou connexion (numéro, code) ;
+ *   - pas connecté : création (prénom, numéro ×2, code ×2, puis le code à 6 chiffres reçu sur WhatsApp quand le serveur
+ *     le demande) ou connexion (numéro, code) ;
  *   - connecté en client, sans code : il choisit son code, et son compte devient aussi vendeur ;
  *   - connecté avec un code : directement son spot.
  */
@@ -42,11 +44,39 @@ function SansCompte() {
   const [again, setAgain] = useState('');
   const [code, setCode] = useState('');
   const [codeAgain, setCodeAgain] = useState('');
+  const [etape, setEtape] = useState<'infos' | 'code'>('infos');
+  const [otp, setOtp] = useState('');
+  const { left, start } = useCooldown();
   const { busy, error, raison, run, clear } = useAction();
   const edit = (set: (v: string) => void) => (v: string) => { set(v); clear(); };
 
+  /** Compte à créer : si le serveur veut un code, on le demande sur WhatsApp et on passe à l'étape « code ». */
+  const creer = async (preuve?: string): Promise<Result> => {
+    const r = preuve ? await auth().vendeurCreer(phone, name.trim(), code, preuve) : await auth().vendeurCreer(phone, name.trim(), code);
+    if (r.ok || r.raison !== 'code-whatsapp') return r;
+    const envoi = await auth().demanderCode(phone, 'creation');
+    if (!envoi.ok) return envoi;
+    if (!envoi.envoye) return auth().vendeurCreer(phone, name.trim(), code);
+    setOtp('');
+    setEtape('code');
+    start();
+    return { ok: false, message: '', raison: 'code-whatsapp' }; // pas une erreur : message vide, rien ne s'affiche
+  };
+  const created = () => {
+    apply((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }));
+    router.replace('/vendeur/spot');
+  };
+  const resend = () =>
+    run(null, async () => {
+      const envoi = await auth().demanderCode(phone, 'creation');
+      if (envoi.ok) { setOtp(''); start(); return { ok: false, message: '', raison: 'code-whatsapp' }; }
+      return envoi;
+    }, () => {});
+
   const submit = () =>
-    returning
+    etape === 'code'
+      ? run(checkOtp(otp), () => creer(otp), created)
+      : returning
       ? run(
           (isValidPhone(phone) ? null : 'Entre un numéro à 10 chiffres qui commence par 0.') ?? checkCode(code),
           () => auth().vendeurConnexion(phone, code),
@@ -55,25 +85,20 @@ function SansCompte() {
             router.replace('/vendeur/mon-spot');
           },
         )
-      : run(
-          checkName(name) ?? checkPhones(phone, again) ?? checkCodes(code, codeAgain),
-          () => auth().vendeurCreer(phone, name.trim(), code),
-          () => {
-            apply((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }));
-            router.replace('/vendeur/spot');
-          },
-        );
+      : run(checkName(name) ?? checkPhones(phone, again) ?? checkCodes(code, codeAgain), () => creer(), created);
 
   return (
     <VendorStep
-      title={returning ? 'Connexion vendeur' : 'Ton compte'}
+      title={returning ? 'Connexion vendeur' : etape === 'code' ? 'Ton numéro' : 'Ton compte'}
       step={returning ? undefined : 1}
-      heading={returning ? 'Content de te revoir.' : 'On commence par ton compte.'}
-      onBack={leave}
+      heading={returning ? 'Content de te revoir.' : etape === 'code' ? 'Vérifie ton numéro.' : 'On commence par ton compte.'}
+      onBack={etape === 'code' ? () => { setEtape('infos'); setOtp(''); clear(); } : leave}
       error={error}
-      action={{ label: busy ? 'Un instant…' : returning ? 'Me connecter' : 'Créer mon compte', disabled: busy, onPress: () => { void submit(); } }}>
-      <ModeSwitch login={returning} createLabel="Inscription" loginLabel="Connexion" onChange={(v) => { setReturning(v); clear(); }} />
-      {returning ? (
+      action={{ label: busy ? 'Un instant…' : returning ? 'Me connecter' : etape === 'code' ? 'Valider le code' : 'Créer mon compte', disabled: busy, onPress: () => { void submit(); } }}>
+      {etape === 'infos' && <ModeSwitch login={returning} createLabel="Inscription" loginLabel="Connexion" onChange={(v) => { setReturning(v); clear(); }} />}
+      {etape === 'code' ? (
+        <CodeStep phone={phone} otp={otp} onChange={edit(setOtp)} onSubmit={() => { void submit(); }} left={left} onResend={() => { void resend(); }} busy={busy} onBack={() => { setEtape('infos'); setOtp(''); clear(); }} />
+      ) : returning ? (
         <>
           <Text style={vendorText.body}>Ton numéro et ton code à 4 chiffres : tu retrouves ton spot, tes vidéos et tes avis.</Text>
           <PhoneField label="Ton numéro WhatsApp" value={phone} onChange={edit(setPhone)} />

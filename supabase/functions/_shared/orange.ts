@@ -9,6 +9,8 @@
 export const API = 'https://api.orange.com';
 /** Numéro d'expéditeur imposé par Orange pour la Côte d'Ivoire. */
 export const SENDER = 'tel:+2250000';
+/** Nom d'expéditeur approuvé par Orange (écriture exacte, en majuscules) ; envoyé quand on n'en précise pas. */
+export const SENDER_NAME = 'PORCHUB';
 
 export type Sent = { ok: true } | { ok: false; message: string };
 
@@ -44,8 +46,8 @@ export function orangeClient(authorization: string, request: typeof fetch = fetc
   return {
     accessToken: () => accessToken(false),
 
-    /** `senderName` : seulement une fois approuvé par Orange (sinon refus 400). */
-    async send(to: string, message: string, senderName?: string): Promise<Sent> {
+    /** `senderName` : `PORCHUB` par défaut (approuvé par Orange) ; une chaîne vide envoie sans nom. */
+    async send(to: string, message: string, senderName: string = SENDER_NAME): Promise<Sent> {
       const body = JSON.stringify({
         outboundSMSMessageRequest: {
           address: to,

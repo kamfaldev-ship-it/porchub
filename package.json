@@ -66,6 +66,7 @@
     "deploy:admin": "node scripts/deploy-admin.mjs",
     "deploy:legal": "node scripts/deploy-legal.mjs",
     "deploy:telecharger": "node scripts/deploy-telecharger.mjs",
+    "deploy:site": "node scripts/deploy-site.mjs",
     "deploy:videos": "wrangler deploy -c wrangler.videos.jsonc"
   },
   "private": true,

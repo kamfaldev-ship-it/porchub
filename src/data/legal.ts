@@ -9,7 +9,7 @@ export const LEGAL = {
   editors: 'Falikou Kamagaté et Marc Assaré',
   place: 'Abidjan, Côte d’Ivoire',
   email: 'kamfal.dev@gmail.com',
-  updated: '7 décembre 2026',
+  updated: '17 décembre 2026',
   site: 'https://porchub-legal.kamfal.workers.dev',
 };
 
@@ -20,7 +20,7 @@ export const CONDITIONS: LegalSection[] = [
   },
   {
     heading: 'Accepter ces conditions',
-    body: 'En utilisant PorcHub, tu acceptes ces conditions. Il faut un compte pour utiliser l’application : ton prénom et ton numéro WhatsApp suffisent, sans mot de passe, et tu restes connecté sur ton téléphone. Pour gérer un établissement, tu choisis en plus un code à 4 chiffres. Si tu as moins de 18 ans, utilise PorcHub avec l’accord d’un parent.',
+    body: 'En utilisant PorcHub, tu acceptes ces conditions. Il faut un compte pour utiliser l’application : ton prénom et ton numéro WhatsApp suffisent, sans mot de passe, et tu restes connecté sur ton téléphone. À l’inscription, nous vérifions ton numéro avec un code reçu sur WhatsApp. Pour gérer un établissement, tu choisis en plus un code à 4 chiffres. Si tu as moins de 18 ans, utilise PorcHub avec l’accord d’un parent.',
   },
   {
     heading: 'Ton compte',
@@ -70,6 +70,10 @@ export const CONFIDENTIALITE: LegalSection[] = [
     body: 'Pour créer un compte, nous gardons ton numéro WhatsApp, le prénom que tu choisis, la date de création et la date de ta dernière connexion. Ton téléphone garde une clé secrète qui le relie à ton compte. Le code à 4 chiffres des vendeurs et les codes de récupération sont gardés sous une forme brouillée que personne, même nous, ne peut relire. Ton numéro n’est jamais montré aux autres utilisateurs.',
   },
   {
+    heading: 'Code de vérification WhatsApp',
+    body: 'Pour vérifier ton numéro quand tu crées un compte ou que tu retrouves ton compte sur un nouveau téléphone, nous t’envoyons un code à 6 chiffres sur WhatsApp. Pour l’envoyer, ton numéro et le code sont transmis à VerifyWay, notre prestataire d’envoi, puis à WhatsApp (Meta). Le code ne sert qu’une fois et n’est valable que 10 minutes : nous n’en gardons qu’une forme brouillée, effacée après usage. Nous gardons aussi la date du dernier envoi, pour limiter le nombre de codes demandés.',
+  },
+  {
     heading: 'Ce que tu publies',
     body: 'Tes avis (note, critères, texte, commune) et ton prénom sont visibles par tous. Nous gardons aussi tes listes de favoris, les personnes que tu as bloquées et les signalements que tu envoies.',
   },
@@ -95,7 +99,7 @@ export const CONFIDENTIALITE: LegalSection[] = [
   },
   {
     heading: 'Où sont tes données',
-    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes), Cloudflare (site, vidéos et fichiers), Expo (envoi des notifications), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
+    body: 'Elles sont hébergées par nos prestataires techniques, Supabase (base de données, comptes), Cloudflare (site, vidéos et fichiers), Expo (envoi des notifications), VerifyWay (envoi du code de vérification par WhatsApp), dont les serveurs peuvent être situés hors de Côte d’Ivoire. Ils agissent pour notre compte et ne peuvent pas les utiliser pour eux-mêmes. Seuls les éditeurs et les membres de l’équipe de modération y ont accès, selon leur rôle.',
   },
   {
     heading: 'Combien de temps',

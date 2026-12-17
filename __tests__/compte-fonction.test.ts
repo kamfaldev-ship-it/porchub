@@ -4,7 +4,7 @@
  * Fonction « compte » (supabase/functions/compte/logique.ts) : création des comptes, code à 4 chiffres avec blocage,
  * récupération par l'équipe. La base est simulée en mémoire.
  */
-import { codeTropSimple, Deps, empreinteRecup, Essais, prenomPropre, Recup, traiter } from '../supabase/functions/compte/logique';
+import { codeTropSimple, Deps, empreinteOtp, empreinteRecup, Essais, EnvoiOtp, Otp, prenomPropre, Recup, traiter } from '../supabase/functions/compte/logique';
 
 const SECRET = 'a'.repeat(43);
 const T0 = new Date('2026-12-05T20:00:00Z');
@@ -19,6 +19,10 @@ function base() {
   const roles = new Map<string, string>();
   const jetons = new Map<string, string>();
   const journal: string[] = [];
+  const otps = new Map<string, Otp>();
+  const envois: { tel: string; code: string }[] = [];
+  const verifies = new Set<string>();
+  const etat = { otp: false, envoi: { ok: true } as EnvoiOtp };
   const parId = (id: string) => [...comptes.entries()].find(([, c]) => c.id === id);
   const deps: Deps = {
     poivre: 'p'.repeat(32),
@@ -47,10 +51,19 @@ function base() {
     role: async (id) => roles.get(id) ?? null,
     telephone: async (id) => parId(id)?.[0] ?? null,
     journal: async (admin, action, cible) => { journal.push(`${admin} ${action} ${cible}`); },
+    otpActif: async () => etat.otp,
+    lireOtp: async (tel) => otps.get(tel) ?? null,
+    ecrireOtp: async (tel, o) => { otps.set(tel, o); },
+    effacerOtp: async (tel) => { otps.delete(tel); },
+    envoyerOtp: async (tel, code) => {
+      if (etat.envoi.ok) envois.push({ tel, code });
+      return etat.envoi;
+    },
+    marquerVerifie: async (_id, tel) => { verifies.add(tel); },
   };
   const go = (action: string, corps: Record<string, unknown>, jeton: string | null = null) => traiter(action, corps, jeton, deps);
   const avancer = (minutes: number) => { horloge = new Date(horloge.getTime() + minutes * 6e4); };
-  return { deps, go, avancer, comptes, pins, essais, recups, roles, jetons, journal };
+  return { deps, go, avancer, comptes, pins, essais, recups, roles, jetons, journal, otps, envois, verifies, etat };
 }
 
 test('règles : codes trop simples et prénoms', () => {
@@ -176,4 +189,151 @@ test('récupération d’un vendeur : nouveau code obligatoire, déblocage, et e
   const faux = troisieme === '000000' ? '000001' : '000000';
   for (let i = 0; i < 5; i++) await b.go('recuperer', { numero: '0700000002', recup: faux, code: '9182' });
   expect(b.recups.has('2250700000002')).toBe(false);
+});
+
+/* ---------- Code WhatsApp (VerifyWay) ---------- */
+
+const TEL = '2250700000001';
+const demander = (b: ReturnType<typeof base>, numero = '0700000001', contexte = 'creation') => b.go('otp_envoyer', { numero, contexte });
+const dernierCode = (b: ReturnType<typeof base>) => b.envois[b.envois.length - 1].code;
+
+test('code WhatsApp éteint : rien ne part, et les comptes se créent comme avant', async () => {
+  const b = base();
+  expect((await b.go('otp_statut', {})).body).toEqual({ ok: true, actif: false });
+  expect((await demander(b)).body).toEqual({ ok: true, envoye: false });
+  expect(b.envois).toHaveLength(0);
+  expect((await b.go('client_creer', { numero: '0700000001', prenom: 'Aya', secret: SECRET })).status).toBe(200);
+  expect(b.verifies.size).toBe(0);
+});
+
+test('code WhatsApp allumé : un compte client ne se crée qu’avec le bon code, utilisable une seule fois', async () => {
+  const b = base();
+  b.etat.otp = true;
+  expect((await b.go('otp_statut', {})).body).toEqual({ ok: true, actif: true });
+  const creer = (otp?: string) => b.go('client_creer', { numero: '0700000001', prenom: 'Aya', secret: SECRET, ...(otp ? { otp } : {}) });
+
+  expect((await creer()).body.erreur).toBe('OTP_REQUIS'); // sans code
+  expect((await demander(b)).body).toEqual({ ok: true, envoye: true, minutes: 10 });
+  expect(b.envois).toHaveLength(1);
+  expect(b.envois[0]).toMatchObject({ tel: TEL, code: expect.stringMatching(/^\d{6}$/) });
+  // Le code n'est gardé qu'en empreinte, jamais en clair.
+  expect(JSON.stringify([...b.otps.values()])).not.toContain(dernierCode(b));
+  expect(b.otps.get(TEL)!.empreinte).toBe(await empreinteOtp(TEL, dernierCode(b), 'p'.repeat(32)));
+
+  const faux = dernierCode(b) === '000000' ? '000001' : '000000';
+  expect((await creer(faux)).body).toMatchObject({ erreur: 'OTP_FAUX', restants: 4 });
+  expect((await creer('12')).body.erreur).toBe('DONNEES');
+  expect(b.comptes.size).toBe(0);
+
+  expect((await creer(dernierCode(b))).status).toBe(200);
+  expect(b.comptes.get(TEL)).toMatchObject({ mot: SECRET, prenom: 'Aya' });
+  expect(b.verifies.has(TEL)).toBe(true); // numéro prouvé
+  expect(b.otps.has(TEL)).toBe(false); // code consommé
+});
+
+test('code WhatsApp : un numéro déjà pris ne reçoit pas de code, et un compte vendeur n’est pas dévoilé à tort', async () => {
+  const b = base();
+  b.etat.otp = true;
+  await b.go('vendeur_creer', { numero: '0700000002', prenom: 'Awa', code: '4827', otp: (await demander(b, '0700000002'), dernierCode(b)) });
+  b.avancer(2);
+  b.envois.length = 0;
+  expect((await demander(b, '0700000002')).body).toEqual({ ok: false, erreur: 'NUMERO_PRIS', vendeur: true });
+  expect(b.envois).toHaveLength(0);
+});
+
+test('code WhatsApp : 5 mauvais essais, expiration à 10 minutes, renvoi après 60 s, 5 envois par heure', async () => {
+  const b = base();
+  b.etat.otp = true;
+  const creer = (otp: string) => b.go('client_creer', { numero: '0700000001', prenom: 'Aya', secret: SECRET, otp });
+  await demander(b); // envoi 1
+  const bon = dernierCode(b);
+  const faux = bon === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 5; i++) expect((await creer(faux)).body.erreur).toBe('OTP_FAUX');
+  // Cinquième erreur : même le bon code ne passe plus. La ligne reste, pour que les compteurs d'envoi ne soient pas remis à zéro.
+  expect((await creer(bon)).body).toMatchObject({ erreur: 'OTP_FAUX', expire: true });
+  expect(b.otps.get(TEL)).toMatchObject({ envois: 1 });
+
+  // Renvoi : pas avant 60 secondes, même après des erreurs.
+  expect((await demander(b)).body).toMatchObject({ erreur: 'ATTENDRE', secondes: 60 });
+  b.avancer(0.5);
+  expect((await demander(b)).body).toMatchObject({ erreur: 'ATTENDRE', secondes: 30 });
+  b.avancer(0.6);
+  expect((await demander(b)).status).toBe(200); // envoi 2
+
+  // Expiration à 10 minutes.
+  const code = dernierCode(b);
+  b.avancer(10.1);
+  expect((await creer(code)).body).toMatchObject({ erreur: 'OTP_FAUX', expire: true });
+  expect(b.comptes.size).toBe(0);
+
+  // Au plus 5 envois dans l'heure.
+  for (let i = 0; i < 3; i++) { b.avancer(1.1); expect((await demander(b)).status).toBe(200); } // envois 3, 4, 5
+  b.avancer(1.1);
+  expect((await demander(b)).body.erreur).toBe('TROP_ENVOIS');
+  expect(b.envois).toHaveLength(5);
+  b.avancer(61); // la fenêtre d'une heure est passée
+  expect((await demander(b)).status).toBe(200);
+});
+
+test('code WhatsApp : si VerifyWay refuse, le compteur n’est pas entamé et l’erreur est claire', async () => {
+  const b = base();
+  b.etat.otp = true;
+  b.etat.envoi = { ok: false, raison: 'solde', message: 'No Balance' };
+  expect((await demander(b)).body).toEqual({ ok: false, erreur: 'ENVOI_ECHEC' });
+  expect(b.otps.has(TEL)).toBe(false);
+  b.etat.envoi = { ok: false, raison: 'attendre' };
+  expect((await demander(b)).body).toMatchObject({ erreur: 'ATTENDRE' });
+  b.etat.envoi = { ok: true };
+  expect((await demander(b)).status).toBe(200); // pas de « trop tôt » laissé par l'échec
+  expect((await demander(b, 'abc')).body.erreur).toBe('DONNEES');
+  expect((await b.go('otp_envoyer', { numero: '0700000001', contexte: 'autre' })).body.erreur).toBe('DONNEES');
+});
+
+test('code WhatsApp : vendeur — code à 4 chiffres + code WhatsApp, numéro prouvé', async () => {
+  const b = base();
+  b.etat.otp = true;
+  const creer = (otp?: string) => b.go('vendeur_creer', { numero: '0700000003', prenom: 'Koffi', code: '4827', ...(otp ? { otp } : {}) });
+  expect((await creer()).body.erreur).toBe('OTP_REQUIS');
+  await demander(b, '0700000003');
+  const r = await creer(dernierCode(b));
+  expect(r.status).toBe(200);
+  expect(r.body.mot).toBe(b.comptes.get('2250700000003')!.mot);
+  expect(b.verifies.has('2250700000003')).toBe(true);
+  expect((await b.go('vendeur_connexion', { numero: '0700000003', code: '4827' })).status).toBe(200);
+});
+
+test('récupération par code WhatsApp : nouveau téléphone (client) et code vendeur oublié, sans brûler le code', async () => {
+  const b = base();
+  await b.go('client_creer', { numero: '0700000001', prenom: 'Aya', secret: SECRET });
+  await b.go('vendeur_creer', { numero: '0700000002', prenom: 'Awa', code: '4827' });
+  const recuperer = (corps: Record<string, unknown>) => b.go('recuperer', corps);
+
+  // Interrupteur éteint : pas de récupération par WhatsApp.
+  expect((await recuperer({ numero: '0700000001', otp: '123456', secret: 'c'.repeat(43) })).body.erreur).toBe('OTP_INACTIF');
+  b.etat.otp = true;
+
+  // Numéro sans compte : pas de code envoyé.
+  expect((await demander(b, '0700000009', 'recuperation')).body.erreur).toBe('NUMERO_INCONNU');
+  expect(b.envois).toHaveLength(0);
+
+  // Client sur un nouveau téléphone : le secret du nouveau téléphone devient le mot de passe.
+  await demander(b, '0700000001', 'recuperation');
+  const neuf = 'c'.repeat(43);
+  expect((await recuperer({ numero: '0700000001', otp: '000000', secret: neuf })).body.erreur).toBe('OTP_FAUX');
+  expect((await recuperer({ numero: '0700000001', otp: dernierCode(b), secret: neuf })).status).toBe(200);
+  expect(b.comptes.get(TEL)!.mot).toBe(neuf);
+  expect(b.verifies.has(TEL)).toBe(true);
+  expect(b.otps.has(TEL)).toBe(false);
+
+  // Vendeur : le code WhatsApp prouve le numéro, un nouveau code à 4 chiffres est obligatoire — sans consommer le code.
+  b.avancer(2);
+  await demander(b, '0700000002', 'recuperation');
+  const code = dernierCode(b);
+  expect((await recuperer({ numero: '0700000002', otp: code, secret: neuf })).body.erreur).toBe('CODE_REQUIS');
+  expect(b.otps.has('2250700000002')).toBe(true); // toujours utilisable
+  expect((await recuperer({ numero: '0700000002', otp: code, code: '1234' })).body.erreur).toBe('CODE_SIMPLE');
+  const ok = await recuperer({ numero: '0700000002', otp: code, code: '9182' });
+  expect(ok.status).toBe(200);
+  expect((await b.go('vendeur_connexion', { numero: '0700000002', code: '9182' })).status).toBe(200);
+  expect(b.otps.has('2250700000002')).toBe(false);
 });

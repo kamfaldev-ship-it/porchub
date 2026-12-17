@@ -14,7 +14,7 @@ async function database() {
   const db = new PGlite();
   // Comme Supabase par défaut : tout est accordé aux rôles publics, la migration doit le retirer.
   await db.exec(`
-    create role anon; create role authenticated; create role service_role;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth;
     create table auth.users (id uuid primary key, phone text, email text, created_at timestamptz not null default now(), last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
@@ -1158,4 +1158,24 @@ test('offres : la notification aux favoris dit l’avantage en francs ; pas pour
   const out = (await db.query('select user_id, title, body from public.push_outbox order by id')).rows;
   assert.deepEqual(out.map((r) => [r.user_id, r.body]), [[B, 'Braisé : -1 000 F'], [B, 'Menu du soir : 5 000 F → 4 000 F']]);
   assert.match(out[0].title, /^Offre chez /);
+});
+
+test('code WhatsApp : table des codes illisible, sauf par la fonction « compte » ; interrupteur éteint par défaut', async () => {
+  const { as } = await database();
+  const sql = "insert into public.codes_otp (phone, empreinte, expire) values ('2250700000001', 'x', now() + interval '10 minutes') on conflict (phone) do update set essais = public.codes_otp.essais";
+  for (const role of ['anon', 'authenticated']) {
+    await denied(as(role, B, 'select * from public.codes_otp'));
+    await denied(as(role, B, sql));
+    await denied(as(role, B, 'delete from public.codes_otp'));
+    await denied(as(role, B, "select enabled from public.server_flags where key = 'otp_inscription'"));
+  }
+  // La fonction « compte » (rôle service) lit, écrit et efface.
+  await as('service_role', null, sql);
+  assert.equal((await as('service_role', null, 'select count(*)::int as n from public.codes_otp')).rows[0].n, 1);
+  await as('service_role', null, "update public.codes_otp set essais = 3, envois = 2 where phone = '2250700000001'");
+  assert.deepEqual((await as('service_role', null, "select essais, envois from public.codes_otp where phone = '2250700000001'")).rows[0], { essais: 3, envois: 2 });
+  await as('service_role', null, 'delete from public.codes_otp');
+  // Éteint tant que personne ne l'a allumé (la migration ne l'allume jamais).
+  const flag = await as('service_role', null, "select enabled from public.server_flags where key = 'otp_inscription'");
+  assert.deepEqual(flag.rows, [{ enabled: false }]);
 });

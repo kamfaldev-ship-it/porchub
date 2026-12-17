@@ -420,3 +420,120 @@ test('16 : connexion refusée (autre téléphone) : récupération, création et
   await press('Créer mon compte');
   expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
 });
+
+/* ---------- Code reçu sur WhatsApp (VerifyWay) ---------- */
+
+const NEED_CODE = { ok: false, message: 'Entre le code reçu sur WhatsApp.', raison: 'code-whatsapp' } as const;
+
+test('16 : création de compte avec le code WhatsApp : étape « code », renvoi après 60 s, puis connexion', async () => {
+  const client = jest.spyOn(auth(), 'client').mockResolvedValueOnce(NEED_CODE).mockResolvedValueOnce({ ok: true });
+  const demander = jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: true, envoye: true });
+  await start('/connexion', guest);
+  await signInFlow();
+  expect(demander).toHaveBeenCalledWith(PHONE, 'creation');
+  expect(screen.getByRole('header', { name: 'Vérifie ton numéro.' })).toBeTruthy();
+  expect(sees(/envoyé sur WhatsApp au \+225 07 00 00 00 01/)).toBe(true);
+  expect(screen.queryByText('Entre le code reçu sur WhatsApp.')).toBeNull(); // pas une erreur
+  expect(screen.queryByLabelText('Ton prénom')).toBeNull();
+  expect(screen).toHavePathname('/connexion');
+
+  await press('Valider le code');
+  expect(sees('Le code a 6 chiffres.')).toBe(true);
+  await type('Code reçu sur WhatsApp', '48 29 1x3');
+  expect(screen.getByLabelText('Code reçu sur WhatsApp').props.value).toBe('482913'); // seuls les chiffres restent
+
+  // Renvoi : bloqué pendant 60 secondes.
+  expect(screen.getByRole('button', { name: 'Renvoyer le code (60 s)' }).props.accessibilityState?.disabled ?? screen.getByRole('button', { name: 'Renvoyer le code (60 s)' }).props.disabled).toBeTruthy();
+  await wait(61_000);
+  await press('Renvoyer le code');
+  await wait(0);
+  expect(demander).toHaveBeenCalledTimes(2);
+
+  await type('Code reçu sur WhatsApp', '482913');
+  await press('Valider le code');
+  await wait(0);
+  expect(client).toHaveBeenLastCalledWith(PHONE, 'Aya', '482913');
+  expect(screen).toHavePathname('/onboarding/valeur');
+  expect(await saved()).toMatchObject({ session: PHONE, names: { [PHONE]: 'Aya' } });
+});
+
+test('16 : code WhatsApp faux ou expiré : message clair, et « Changer de numéro » revient au formulaire', async () => {
+  jest.spyOn(auth(), 'client')
+    .mockResolvedValueOnce(NEED_CODE)
+    .mockResolvedValueOnce({ ok: false, message: 'Code incorrect. Encore 4 essais.' })
+    .mockResolvedValueOnce({ ok: false, message: 'Ce code a expiré. Demande-en un nouveau.', raison: 'code-expire' });
+  jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: true, envoye: true });
+  await start('/connexion', guest);
+  await signInFlow();
+  await type('Code reçu sur WhatsApp', '000000');
+  await press('Valider le code');
+  await wait(0);
+  expect(sees('Code incorrect. Encore 4 essais.')).toBe(true);
+  await type('Code reçu sur WhatsApp', '111111');
+  await press('Valider le code');
+  await wait(0);
+  expect(sees('Ce code a expiré. Demande-en un nouveau.')).toBe(true);
+  expect(screen).toHavePathname('/connexion');
+  await press('Changer de numéro');
+  expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
+  expect(screen.queryByLabelText('Code reçu sur WhatsApp')).toBeNull();
+});
+
+test('16 : si le serveur ne peut pas envoyer le code, la personne le voit et reste sur le formulaire', async () => {
+  jest.spyOn(auth(), 'client').mockResolvedValueOnce(NEED_CODE);
+  jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: false, message: 'Le code n’a pas pu partir sur WhatsApp. Vérifie ton numéro et réessaie dans un instant.' });
+  await start('/connexion', guest);
+  await signInFlow();
+  expect(sees(/n’a pas pu partir sur WhatsApp/)).toBe(true);
+  expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
+});
+
+test('vendeur : inscription avec le code à 4 chiffres, puis le code WhatsApp', async () => {
+  const creer = jest.spyOn(auth(), 'vendeurCreer').mockResolvedValueOnce(NEED_CODE).mockResolvedValueOnce({ ok: true });
+  jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: true, envoye: true });
+  await start('/vendeur/compte', guest);
+  await type('Ton prénom', 'Koffi');
+  await type('Ton numéro WhatsApp', PHONE);
+  await type('Confirme ton numéro WhatsApp', PHONE);
+  await type('Choisis ton code à 4 chiffres', '4827');
+  await type('Confirme ton code', '4827');
+  await press('Créer mon compte');
+  await wait(0);
+  expect(creer).toHaveBeenCalledWith(PHONE, 'Koffi', '4827');
+  expect(screen.getByRole('header', { name: 'Vérifie ton numéro.' })).toBeTruthy();
+  await type('Code reçu sur WhatsApp', '482913');
+  await press('Valider le code');
+  await wait(0);
+  expect(creer).toHaveBeenLastCalledWith(PHONE, 'Koffi', '4827', '482913');
+  expect(screen).toHavePathname('/vendeur/spot');
+});
+
+test('récupération : code reçu sur WhatsApp quand il est en service, secours par le code de l’équipe', async () => {
+  jest.spyOn(auth(), 'codeWhatsappActif').mockResolvedValue(true);
+  const demander = jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: true, envoye: true });
+  const recuperer = jest.spyOn(auth(), 'recuperer').mockResolvedValue({ ok: true });
+  await start(`/recuperation?numero=${PHONE}`, guest);
+  await wait(0);
+  expect(sees(/On t’envoie tout de suite un code/)).toBe(true);
+  expect(screen.queryByLabelText('Code de récupération')).toBeNull();
+  await press('Recevoir le code sur WhatsApp');
+  await wait(0);
+  expect(demander).toHaveBeenCalledWith(PHONE, 'recuperation');
+  await type('Code reçu sur WhatsApp', '482913');
+  await press('Récupérer mon compte');
+  await wait(0);
+  expect(recuperer).toHaveBeenCalledWith(PHONE, '482913', undefined, 'whatsapp');
+  expect(screen).toHavePathname('/onboarding/valeur');
+});
+
+test('récupération : « J’ai un code de l’équipe » et code WhatsApp indisponible → formulaire de l’équipe', async () => {
+  jest.spyOn(auth(), 'codeWhatsappActif').mockResolvedValue(true);
+  jest.spyOn(auth(), 'demanderCode').mockResolvedValue({ ok: true, envoye: false });
+  await start(`/recuperation?numero=${PHONE}`, guest);
+  await wait(0);
+  await press('Recevoir le code sur WhatsApp');
+  await wait(0);
+  expect(sees(/Le code WhatsApp n’est pas disponible/)).toBe(true);
+  expect(screen.getByLabelText('Code de récupération')).toBeTruthy(); // retour au code de l'équipe
+  expect(screen.queryByRole('button', { name: 'Recevoir un code sur WhatsApp' })).toBeNull();
+});
