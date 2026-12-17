@@ -1,0 +1,11 @@
+// Site public de PorcHub (plusieurs pages). Construit et publié par `npm run deploy:site`.
+{
+  "name": "porchub-site",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist-site",
+    "not_found_handling": "404-page"
+  },
+  "workers_dev": true,
+  "preview_urls": false
+}

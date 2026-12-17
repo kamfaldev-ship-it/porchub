@@ -47,6 +47,7 @@ e2e/captures-ip/
 dist-admin/
 dist-legal/
 dist-telecharger/
+dist-site/
 
 # Identifiants des comptes de démonstration
 store/comptes-demo.md

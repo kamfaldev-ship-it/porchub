@@ -2,8 +2,9 @@ import { Href, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { KeyboardAvoidingView, StyleSheet, Text, View } from 'react-native';
 import { auth } from '@/auth';
+import type { Result } from '@/auth/backend';
 import { isPublicPath } from '@/auth/LoginGate';
-import { checkName, checkPhones, ModeSwitch, NameField, openSupport, PhoneField, TextLink, useAction } from '@/auth/credentials';
+import { checkName, checkOtp, checkPhones, CodeStep, ModeSwitch, NameField, openSupport, PhoneField, TextLink, useAction, useCooldown } from '@/auth/credentials';
 import { isValidPhone, Me, signIn } from '@/data/me';
 import { useMe } from '@/state/me';
 import { usePreferences } from '@/state/preferences';
@@ -14,7 +15,9 @@ import { colors, fonts } from '@/ui/theme';
 
 /**
  * 16 · Connexion des clients, obligatoire pour utiliser l'app : prénom + numéro WhatsApp saisi deux fois.
- * Pas de mot de passe, pas de code : le compte est tenu par ce téléphone, et on reste connecté.
+ * Pas de mot de passe : le compte est tenu par ce téléphone, et on reste connecté.
+ * À la création d'un compte, quand le serveur le demande (interrupteur `otp_inscription`), un code à 6 chiffres
+ * arrive sur WhatsApp : on l'entre pour prouver le numéro (étape « code »).
  */
 export default function Connexion() {
   const { avis, suite, mode } = useLocalSearchParams<{ avis?: string; suite?: string; mode?: string }>();
@@ -24,6 +27,9 @@ export default function Connexion() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [again, setAgain] = useState('');
+  const [etape, setEtape] = useState<'infos' | 'code'>('infos');
+  const [otp, setOtp] = useState('');
+  const { left, start } = useCooldown();
   const { busy, error, raison, run, clear } = useAction();
 
   const done = (extra: (m: Me) => Me) => () => {
@@ -33,14 +39,31 @@ export default function Connexion() {
     if (suite && suite !== '/accueil' && suite.startsWith('/') && !isPublicPath(suite)) return router.replace(suite as Href);
     router.replace(onboarded ? '/accueil' : '/onboarding/valeur');
   };
+  /** Compte à créer : si le serveur veut un code, on le demande sur WhatsApp et on passe à l'étape « code ». */
+  const creer = async (code?: string): Promise<Result> => {
+    const r = code ? await auth().client(phone, name.trim(), code) : await auth().client(phone, name.trim());
+    if (r.ok || r.raison !== 'code-whatsapp') return r;
+    const envoi = await auth().demanderCode(phone, 'creation');
+    if (!envoi.ok) return envoi;
+    if (!envoi.envoye) return auth().client(phone, name.trim());
+    setOtp('');
+    setEtape('code');
+    start();
+    return { ok: false, message: '', raison: 'code-whatsapp' }; // pas une erreur : message vide, rien ne s'affiche
+  };
+  const finish = done((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } }));
   const submit = () =>
-    login
-      ? run(isValidPhone(phone) ? null : 'Entre un numéro à 10 chiffres qui commence par 0.', () => auth().clientConnexion(phone), done((m) => signIn(m, phone)))
-      : run(
-          checkName(name) ?? checkPhones(phone, again),
-          () => auth().client(phone, name.trim()),
-          done((m) => ({ ...signIn(m, phone), names: { ...m.names, [phone]: name.trim() } })),
-        );
+    etape === 'code'
+      ? run(checkOtp(otp), () => creer(otp), finish)
+      : login
+        ? run(isValidPhone(phone) ? null : 'Entre un numéro à 10 chiffres qui commence par 0.', () => auth().clientConnexion(phone), done((m) => signIn(m, phone)))
+        : run(checkName(name) ?? checkPhones(phone, again), () => creer(), finish);
+  const resend = () =>
+    run(null, async () => {
+      const envoi = await auth().demanderCode(phone, 'creation');
+      if (envoi.ok) { setOtp(''); start(); return { ok: false, message: '', raison: 'code-whatsapp' }; }
+      return envoi;
+    }, () => {});
   const edit = (set: (v: string) => void) => (v: string) => { set(v); clear(); };
 
   return (
@@ -49,14 +72,20 @@ export default function Connexion() {
         <View style={styles.mascot}>
           <Mascot mood="content" size={120} />
         </View>
-        <Text accessibilityRole="header" style={[text.title, { fontSize: 32, lineHeight: 36 }]}>{login ? 'Content de te revoir.' : 'Bienvenue sur PorcHub.'}</Text>
-        <Text style={[text.body, { fontSize: 16, lineHeight: 24 }]}>
-          {login ? 'Entre ton numéro : on retrouve ton compte et tu es connecté. Pas de mot de passe.' : 'Ton prénom et ton numéro WhatsApp, et c’est fini. Pas de mot de passe : tu restes connecté.'}
-        </Text>
-        <View style={{ marginTop: 16 }}><ModeSwitch login={login} onChange={(v) => { setLogin(v); clear(); }} /></View>
+        <Text accessibilityRole="header" style={[text.title, { fontSize: 32, lineHeight: 36 }]}>{etape === 'code' ? 'Vérifie ton numéro.' : login ? 'Content de te revoir.' : 'Bienvenue sur PorcHub.'}</Text>
+        {etape === 'infos' && (
+          <>
+            <Text style={[text.body, { fontSize: 16, lineHeight: 24 }]}>
+              {login ? 'Entre ton numéro : on retrouve ton compte et tu es connecté. Pas de mot de passe.' : 'Ton prénom et ton numéro WhatsApp, et c’est presque fini. Pas de mot de passe : tu restes connecté.'}
+            </Text>
+            <View style={{ marginTop: 16 }}><ModeSwitch login={login} onChange={(v) => { setLogin(v); clear(); }} /></View>
+          </>
+        )}
 
         <View style={styles.fields}>
-          {login ? (
+          {etape === 'code' ? (
+            <CodeStep phone={phone} otp={otp} onChange={edit(setOtp)} onSubmit={() => { void submit(); }} left={left} onResend={() => { void resend(); }} busy={busy} onBack={() => { setEtape('infos'); setOtp(''); clear(); }} />
+          ) : login ? (
             <PhoneField label="Ton numéro WhatsApp" value={phone} onChange={edit(setPhone)} onSubmit={() => { void submit(); }} />
           ) : (
             <>
@@ -68,10 +97,10 @@ export default function Connexion() {
         </View>
 
         {error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        {raison === 'vendeur' && (
+        {etape === 'infos' && raison === 'vendeur' && (
           <TextLink label="Me connecter avec mon code" onPress={() => router.push({ pathname: '/vendeur/compte', params: { mode: 'connexion', numero: phone } })} />
         )}
-        {raison === 'autre-telephone' && (
+        {etape === 'infos' && raison === 'autre-telephone' && (
           <>
             {login && <TextLink label="Créer mon compte" onPress={() => { setLogin(false); clear(); }} />}
             {login && <TextLink label="Je suis vendeur : me connecter avec mon code" onPress={() => router.push({ pathname: '/vendeur/compte', params: { mode: 'connexion', numero: phone } })} />}
@@ -82,8 +111,8 @@ export default function Connexion() {
 
         <View style={{ flex: 1, minHeight: 20 }} />
         {!auth().online && <Text style={styles.test}>Mode test : rien ne part au serveur.</Text>}
-        <Btn label={busy ? 'Un instant…' : login ? 'Me connecter' : 'C’est parti'} block disabled={busy} onPress={() => { void submit(); }} />
-        <TextLink label="Tu tiens un spot ? Espace vendeur" disabled={busy} onPress={() => router.push('/vendeur/compte')} />
+        <Btn label={busy ? 'Un instant…' : etape === 'code' ? 'Valider le code' : login ? 'Me connecter' : 'C’est parti'} block disabled={busy} onPress={() => { void submit(); }} />
+        {etape === 'infos' && <TextLink label="Tu tiens un spot ? Espace vendeur" disabled={busy} onPress={() => router.push('/vendeur/compte')} />}
         <Text style={styles.legal}>En continuant, tu acceptes les conditions d’utilisation et la politique de confidentialité.</Text>
         <TextLink label="Lire les conditions" onPress={() => router.push('/conditions')} />
       </Screen>

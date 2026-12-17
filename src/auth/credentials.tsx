@@ -2,7 +2,7 @@
  * Champs et contrôles partagés par les écrans de connexion (client, vendeur, récupération, équipe).
  * Clients : prénom + numéro WhatsApp saisi deux fois. Vendeurs : en plus, un code à 4 chiffres saisi deux fois.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatPhone, isValidPhone, MAX_NAME, phoneDigits } from '@/data/me';
 import { SUPPORT } from '@/data/support';
@@ -85,6 +85,27 @@ export function useAction() {
   return { busy, error, raison, run, clear };
 }
 
+/** Compte à rebours avant de pouvoir redemander un code (60 s par défaut). */
+export function useCooldown() {
+  const [left, setLeft] = useState(0);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const start = useCallback((seconds = 60) => {
+    if (timer.current) clearInterval(timer.current);
+    setLeft(seconds);
+    timer.current = setInterval(() => {
+      setLeft((l) => {
+        if (l <= 1 && timer.current) { clearInterval(timer.current); timer.current = null; }
+        return Math.max(l - 1, 0);
+      });
+    }, 1000);
+  }, []);
+  useEffect(() => () => { if (timer.current) clearInterval(timer.current); }, []);
+  return { left, start };
+}
+
+/** Six chiffres exactement. */
+export const checkOtp = (otp: string) => (/^\d{6}$/.test(otp) ? null : 'Le code a 6 chiffres.');
+
 /* ---------- Champs ---------- */
 
 export function NameField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
@@ -153,6 +174,18 @@ export function DigitsField({ label, value, onChange, length = 4, onSubmit }: { 
   );
 }
 
+/** Étape « code reçu sur WhatsApp » : explication, champ à 6 chiffres, renvoi (après le compte à rebours) et retour. */
+export function CodeStep({ phone, otp, onChange, onSubmit, left, onResend, onBack, busy, label = 'Code reçu sur WhatsApp' }: { phone: string; otp: string; onChange: (v: string) => void; onSubmit: () => void; left: number; onResend: () => void; onBack: () => void; busy?: boolean; label?: string }) {
+  return (
+    <View>
+      <Text style={styles.codeIntro}>Un code à 6 chiffres vient d’être envoyé sur WhatsApp au +225 {formatPhone(phone)}. Il est valable 10 minutes.</Text>
+      <DigitsField label={label} length={6} value={otp} onChange={onChange} onSubmit={onSubmit} />
+      <TextLink label={left > 0 ? `Renvoyer le code (${left} s)` : 'Renvoyer le code'} disabled={busy || left > 0} onPress={onResend} />
+      <TextLink label="Changer de numéro" disabled={busy} onPress={onBack} />
+    </View>
+  );
+}
+
 /** Deux onglets : « Créer un compte » / « Me connecter ». */
 export function ModeSwitch({ login, onChange, loginLabel = 'Me connecter', createLabel = 'Créer un compte' }: { login: boolean; onChange: (login: boolean) => void; loginLabel?: string; createLabel?: string }) {
   const tab = (label: string, on: boolean, value: boolean) => (
@@ -174,6 +207,7 @@ export function TextLink({ label, onPress, disabled }: { label: string; onPress:
 
 const styles = StyleSheet.create({
   label: { fontFamily: fonts.textBold, fontSize: 14, color: colors.brun, marginBottom: 8 },
+  codeIntro: { fontFamily: fonts.text, fontSize: 16, lineHeight: 24, color: colors.brunDoux, marginBottom: 14 },
   hint: { fontFamily: fonts.text, fontSize: 13, lineHeight: 19, color: colors.taupe, marginTop: 6 },
   row: { flexDirection: 'row', gap: 10 },
   prefix: { height: 56, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 18, borderWidth: 2, borderColor: colors.sable, backgroundColor: colors.blanc },

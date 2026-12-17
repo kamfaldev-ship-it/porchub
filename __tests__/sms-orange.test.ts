@@ -27,12 +27,14 @@ test('SMS : court, avec le code, et l’en-tête Basic', () => {
 });
 
 test('envoi : jeton puis SMS au bon format ; le jeton sert pour l’envoi suivant', async () => {
-  const { calls, request } = fakeOrange(token(), { status: 201 }, { status: 201 });
+  const { calls, request } = fakeOrange(token(), { status: 201 }, { status: 201 }, { status: 201 });
   const orange = orangeClient('Basic secret', request);
   expect(await orange.send('tel:+2250700000001', 'Code 1', 'PorcHub')).toEqual({ ok: true });
   expect(await orange.send('tel:+2250500000002', 'Code 2')).toEqual({ ok: true });
+  expect(await orange.send('tel:+2250500000003', 'Code 3', '')).toEqual({ ok: true });
   expect(calls.map((c) => c.url)).toEqual([
     'https://api.orange.com/oauth/v3/token',
+    'https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2250000/requests',
     'https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2250000/requests',
     'https://api.orange.com/smsmessaging/v1/outbound/tel%3A%2B2250000/requests',
   ]);
@@ -42,7 +44,8 @@ test('envoi : jeton puis SMS au bon format ; le jeton sert pour l’envoi suivan
   expect(JSON.parse(calls[1].init.body as string)).toEqual({
     outboundSMSMessageRequest: { address: 'tel:+2250700000001', senderAddress: SENDER, senderName: 'PorcHub', outboundSMSTextMessage: { message: 'Code 1' } },
   });
-  expect(JSON.parse(calls[2].init.body as string).outboundSMSMessageRequest.senderName).toBeUndefined();
+  expect(JSON.parse(calls[2].init.body as string).outboundSMSMessageRequest.senderName).toBe('PORCHUB');
+  expect(JSON.parse(calls[3].init.body as string).outboundSMSMessageRequest.senderName).toBeUndefined();
 });
 
 test('jeton expiré : on en redemande un et on renvoie une seule fois', async () => {

@@ -113,10 +113,23 @@ export function fakeSupabase() {
       const easy = (c) => { const d = [...c].map(Number); const st = d.slice(1).map((x, i) => x - d[i]); return [0, 1, -1].some((v) => st.every((p) => p === v)); };
       const word = () => `mot-${nextId++}-${'x'.repeat(36)}`;
       const who = caller(req);
+      // Code WhatsApp (VerifyWay) : éteint par défaut, comme sur le vrai projet. FAKE_OTP=1 l'allume ; le bon code est toujours 654321.
+      const otpOn = process.env.FAKE_OTP === '1';
+      const otpRefus = () => (body.otp === undefined || body.otp === '' ? no(409, 'OTP_REQUIS') : body.otp === '654321' ? null : no(401, 'OTP_FAUX', { restants: 4 }));
       switch (body.action) {
+        case 'otp_statut':
+          return answer(200, { actif: otpOn });
+        case 'otp_envoyer': {
+          if (!tel || !['creation', 'recuperation'].includes(body.contexte)) return no(400, 'DONNEES');
+          if (!otpOn) return answer(200, { envoye: false });
+          if (body.contexte === 'creation' && users.has(tel)) return no(409, 'NUMERO_PRIS', { vendeur: !!users.get(tel).pin });
+          if (body.contexte === 'recuperation' && !users.has(tel)) return no(404, 'NUMERO_INCONNU');
+          return answer(200, { envoye: true, minutes: 10 });
+        }
         case 'client_creer': {
           if (!tel || !body.prenom?.trim() || !/^[A-Za-z0-9_-]{32,128}$/.test(body.secret ?? '')) return no(400, 'DONNEES');
           if (users.has(tel)) return no(409, 'NUMERO_PRIS', { vendeur: !!users.get(tel).pin });
+          if (otpOn && otpRefus()) return otpRefus();
           users.set(tel, { id: uuid(), phone: tel, name: body.prenom.trim(), password: body.secret, created_at: now(), last_sign_in_at: now() });
           return answer(200, {});
         }
@@ -124,6 +137,7 @@ export function fakeSupabase() {
           if (!tel || !body.prenom?.trim() || !/^\d{4}$/.test(body.code ?? '')) return no(400, 'DONNEES');
           if (easy(body.code)) return no(400, 'CODE_SIMPLE');
           if (users.has(tel)) return no(409, 'NUMERO_PRIS');
+          if (otpOn && otpRefus()) return otpRefus();
           const mot = word();
           users.set(tel, { id: uuid(), phone: tel, name: body.prenom.trim(), password: mot, pin: body.code, created_at: now(), last_sign_in_at: now() });
           return answer(200, { mot });
@@ -146,7 +160,14 @@ export function fakeSupabase() {
         }
         case 'recuperer': {
           const user = tel && users.get(tel);
-          if (!user || !user.recup || user.recup !== body.recup) return no(401, 'RECUP_FAUX');
+          if (body.otp !== undefined) {
+            if (!otpOn) return no(409, 'OTP_INACTIF');
+            if (otpRefus()) return otpRefus();
+            if (!user) return no(401, 'OTP_FAUX');
+            user.recup = '654321'; // même suite que le code de l'équipe : la preuve est faite
+          }
+          const preuve = body.otp !== undefined ? '654321' : body.recup;
+          if (!user || !user.recup || user.recup !== preuve) return no(401, 'RECUP_FAUX');
           if (user.pin || body.code !== undefined) {
             if (!/^\d{4}$/.test(body.code ?? '')) return no(409, 'CODE_REQUIS');
             user.pin = body.code; user.password = word(); user.recup = null; user.fails = 0;

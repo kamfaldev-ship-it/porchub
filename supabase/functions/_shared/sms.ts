@@ -3,7 +3,7 @@
  * Changer de fournisseur = changer ce secret, sans toucher à l'application.
  *   Infobip : INFOBIP_API_KEY, INFOBIP_BASE_URL (adresse du compte), INFOBIP_SENDER (facultatif)
  *   Twilio : TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM
- *   Orange : ORANGE_AUTH, ORANGE_SENDER_NAME (facultatif, une fois approuvé)
+ *   Orange : ORANGE_AUTH, ORANGE_SENDER_NAME (facultatif ; PORCHUB par défaut)
  */
 import { infobipClient } from './infobip.ts';
 import { orangeClient, type Sent } from './orange.ts';

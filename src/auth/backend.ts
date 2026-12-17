@@ -13,26 +13,39 @@ import { deviceSecret } from './secret';
 
 /** `raison` dit quoi proposer : se connecter en vendeur, récupérer le compte, choisir un code… */
 export type Result = { ok: true } | { ok: false; message: string; raison?: Raison };
-export type Raison = 'vendeur' | 'autre-telephone' | 'bloque' | 'code-requis' | 'inconnu' | 'pas-de-code';
+export type Raison = 'vendeur' | 'autre-telephone' | 'bloque' | 'code-requis' | 'inconnu' | 'pas-de-code' | 'code-whatsapp' | 'code-expire';
 
 /** Numéro à 10 chiffres. */
 export type AccountId = string;
 
+/** Réponse à « envoie-moi un code » : `envoye: false` = le serveur ne demande pas de code (rien n'est parti). */
+export type Envoi = { ok: true; envoye: boolean } | { ok: false; message: string; raison?: Raison; vendeur?: boolean };
+
 export type AuthBackend = {
   /** `false` : mode test, rien ne part au serveur. */
   online: boolean;
-  /** Client : se connecte sur ce téléphone, ou crée le compte. */
-  client: (numero: AccountId, prenom: string) => Promise<Result>;
+  /**
+   * Code à 6 chiffres reçu sur WhatsApp, pour prouver le numéro : à la création d'un compte ('creation') ou pour
+   * retrouver son compte sur un nouveau téléphone ('recuperation').
+   */
+  demanderCode: (numero: AccountId, contexte: 'creation' | 'recuperation') => Promise<Envoi>;
+  /** Le code WhatsApp est-il en service sur le serveur ? (`false` aussi si on n'a pas pu le savoir.) */
+  codeWhatsappActif: () => Promise<boolean>;
+  /** Client : se connecte sur ce téléphone, ou crée le compte (`otp` : le code WhatsApp, s'il a été demandé). */
+  client: (numero: AccountId, prenom: string, otp?: string) => Promise<Result>;
   /** Client : connexion par le numéro seul, si ce téléphone tient déjà le compte (sinon : récupération). */
   clientConnexion: (numero: AccountId) => Promise<Result>;
-  vendeurCreer: (numero: AccountId, prenom: string, code: string) => Promise<Result>;
+  vendeurCreer: (numero: AccountId, prenom: string, code: string, otp?: string) => Promise<Result>;
   vendeurConnexion: (numero: AccountId, code: string) => Promise<Result>;
   /** Personne connectée : crée ou change son code à 4 chiffres. */
   definirCode: (code: string) => Promise<Result>;
   /** Le compte connecté a-t-il un code vendeur ? `null` : pas pu le savoir. */
   aUnCode: () => Promise<boolean | null>;
-  /** Code de récupération donné par l'équipe ; `code` (4 chiffres) obligatoire pour un compte vendeur. */
-  recuperer: (numero: AccountId, recup: string, code?: string) => Promise<Result>;
+  /**
+   * Retrouver son compte sur un nouveau téléphone, avec le code reçu sur WhatsApp (`via: 'whatsapp'`) ou celui donné
+   * par l'équipe (`via: 'equipe'`). `code` (4 chiffres) obligatoire pour un compte vendeur.
+   */
+  recuperer: (numero: AccountId, preuve: string, code?: string, via?: 'whatsapp' | 'equipe') => Promise<Result>;
   /** Équipe : donne un code de récupération pour ce compte. */
   codeRecuperation: (userId: string) => Promise<{ ok: true; code: string; expire: string } | { ok: false; message: string }>;
   signOut: () => Promise<void>;
@@ -64,7 +77,7 @@ export function errorMessage(error: Failure) {
 }
 
 /** Réponses de la fonction « compte ». */
-export function refusal(erreur: string, extra: { restants?: number; definitif?: boolean; jusqua?: string } = {}): Result {
+export function refusal(erreur: string, extra: { restants?: number; definitif?: boolean; jusqua?: string; secondes?: number; expire?: boolean } = {}): Result {
   const r = (message: string, raison?: Raison): Result => ({ ok: false, message, raison });
   switch (erreur) {
     case 'NUMERO_PRIS':
@@ -85,6 +98,16 @@ export function refusal(erreur: string, extra: { restants?: number; definitif?: 
       return r('Code de récupération incorrect ou expiré. Demande-en un nouveau sur WhatsApp.');
     case 'ADMIN_REFUSE':
       return r('Réservé à l’équipe.');
+    case 'OTP_REQUIS':
+      return r('Entre le code reçu sur WhatsApp.', 'code-whatsapp');
+    case 'OTP_FAUX':
+      return r(extra.expire ? 'Ce code a expiré. Demande-en un nouveau.' : extra.restants ? `Code incorrect. Encore ${extra.restants} ${extra.restants === 1 ? 'essai' : 'essais'}.` : 'Code incorrect. Demande-en un nouveau.', extra.expire || !extra.restants ? 'code-expire' : undefined);
+    case 'ATTENDRE':
+      return r(`Patiente ${extra.secondes ?? 30} secondes avant de redemander un code.`);
+    case 'TROP_ENVOIS':
+      return r('Trop de codes demandés pour ce numéro. Réessaie dans une heure, ou écris-nous sur WhatsApp.');
+    case 'ENVOI_ECHEC':
+      return r('Le code n’a pas pu partir sur WhatsApp. Vérifie ton numéro et réessaie dans un instant.');
     case 'DONNEES':
       return r('Vérifie ce que tu as tapé.');
   }
@@ -135,7 +158,31 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
 
   return {
     online: true,
-    client: (numero, prenom) =>
+    async codeWhatsappActif() {
+      try {
+        const r = await call({ action: 'otp_statut' });
+        return r.ok && r.actif === true;
+      } catch {
+        return false;
+      }
+    },
+    async demanderCode(numero, contexte) {
+      try {
+        const r = await call({ action: 'otp_envoyer', numero, contexte });
+        if (r.ok) return { ok: true, envoye: r.envoye === true };
+        if (r.erreur === 'NUMERO_PRIS') {
+          return r.vendeur
+            ? { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur', vendeur: true }
+            : { ok: false, message: 'Ce numéro a déjà un compte, sur un autre téléphone.', raison: 'autre-telephone' };
+        }
+        if (r.erreur === 'NUMERO_INCONNU') return { ok: false, message: 'Aucun compte avec ce numéro. Crée ton compte.', raison: 'inconnu' };
+        const { message, raison } = r.result as { message: string; raison?: Raison };
+        return { ok: false, message, raison };
+      } catch (error) {
+        return { ok: false, message: errorMessage(error as Failure) };
+      }
+    },
+    client: (numero, prenom, otp) =>
       safely(async () => {
         const secret = await deviceSecret();
         // Déjà un compte sur ce téléphone : on se reconnecte.
@@ -143,7 +190,7 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
           await saveName(prenom);
           return ok;
         }
-        const r = await call({ action: 'client_creer', numero, prenom, secret });
+        const r = await call({ action: 'client_creer', numero, prenom, secret, ...(otp ? { otp } : {}) });
         if (!r.ok) {
           if (r.erreur === 'NUMERO_PRIS') {
             return r.vendeur
@@ -160,9 +207,9 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
         // Compte tenu par un autre téléphone, compte vendeur, ou aucun compte : sans code, on ne le dit pas (pas de fuite sur les numéros).
         return { ok: false, message: 'Ce numéro n’est pas reconnu sur ce téléphone. Compte sur un autre téléphone ? Utilise un code de récupération. Sinon, crée ton compte. Vendeur ? Connecte-toi avec ton code.', raison: 'autre-telephone' };
       }),
-    vendeurCreer: (numero, prenom, code) =>
+    vendeurCreer: (numero, prenom, code, otp) =>
       safely(async () => {
-        const r = await call({ action: 'vendeur_creer', numero, prenom, code });
+        const r = await call({ action: 'vendeur_creer', numero, prenom, code, ...(otp ? { otp } : {}) });
         if (!r.ok) return r.result;
         return (await connect(numero, String(r.mot))) ? ok : fail({});
       }),
@@ -185,10 +232,10 @@ export function supabaseBackend(client: SupabaseClient): AuthBackend {
         return null;
       }
     },
-    recuperer: (numero, recup, code) =>
+    recuperer: (numero, preuve, code, via = 'equipe') =>
       safely(async () => {
         const secret = await deviceSecret();
-        const r = await call({ action: 'recuperer', numero, recup, ...(code ? { code } : { secret }) });
+        const r = await call({ action: 'recuperer', numero, ...(via === 'whatsapp' ? { otp: preuve } : { recup: preuve }), ...(code ? { code } : { secret }) });
         if (!r.ok) return r.result;
         return (await connect(numero, r.mot ? String(r.mot) : secret)) ? ok : fail({});
       }),
@@ -250,9 +297,16 @@ const localCodes = new Map<string, string>();
 let localSession: string | null = null;
 const badCode = (code: string) => !/^\d{4}$/.test(code);
 const easy = (code: string) => { const d = [...code].map(Number); const st = d.slice(1).map((x, i) => x - d[i]); return [0, 1, -1].some((v) => st.every((p) => p === v)); };
+/** Mode test : un code est « demandé » sans rien envoyer ; le bon code est toujours 123456. */
+export const LOCAL_OTP = '123456';
+const badOtp = (otp: string | undefined) => (otp === undefined ? null : otp === LOCAL_OTP ? null : refusal('OTP_FAUX', { restants: 4 }));
 export const localBackend: AuthBackend = {
   online: false,
-  client: async (numero) => {
+  demanderCode: async () => ({ ok: true, envoye: false }),
+  codeWhatsappActif: async () => false,
+  client: async (numero, _prenom, otp) => {
+    const bad = badOtp(otp);
+    if (bad) return bad;
     if (localCodes.has(numero)) return { ok: false, message: 'Ce numéro a un compte vendeur. Connecte-toi avec ton code à 4 chiffres.', raison: 'vendeur' };
     localSession = numero;
     return ok;
@@ -262,7 +316,9 @@ export const localBackend: AuthBackend = {
     localSession = numero;
     return ok;
   },
-  vendeurCreer: async (numero, _prenom, code) => {
+  vendeurCreer: async (numero, _prenom, code, otp) => {
+    const bad = badOtp(otp);
+    if (bad) return bad;
     if (badCode(code)) return refusal('DONNEES');
     if (easy(code)) return refusal('CODE_SIMPLE');
     localCodes.set(numero, code);
@@ -282,8 +338,8 @@ export const localBackend: AuthBackend = {
     return ok;
   },
   aUnCode: async () => (localSession ? localCodes.has(localSession) : false),
-  recuperer: async (numero, recup, code) => {
-    if (!/^\d{6}$/.test(recup)) return refusal('RECUP_FAUX');
+  recuperer: async (numero, recup, code, via = 'equipe') => {
+    if (!/^\d{6}$/.test(recup)) return refusal(via === 'whatsapp' ? 'OTP_FAUX' : 'RECUP_FAUX');
     if (code) localCodes.set(numero, code);
     localSession = numero;
     return ok;
