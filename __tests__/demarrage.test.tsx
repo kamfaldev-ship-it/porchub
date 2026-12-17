@@ -83,12 +83,16 @@ test('notifications refusées par le téléphone : le parcours continue', async 
   expect(alerts.shown).toEqual([]);
 });
 
-test('téléphone qui autorise déjà les notifications : allumées d’office, l’étape est sautée', async () => {
+test('téléphone qui autorise déjà les notifications : allumées d’office, l’étape les annonce sans rien redemander', async () => {
   alerts.permission = { granted: true };
   await start();
   await tap('Commencer');
   await tap('Suivant');
   await tap('Plus tard');
+  await waitFor(() => expect(screen).toHavePathname('/onboarding/notifications'));
+  expect(screen.getByText(/déjà activées sur ce téléphone/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Activer les notifications' })).toBeNull();
+  await tap('Continuer');
   await waitFor(() => expect(screen).toHavePathname('/onboarding/commune'));
   expect(await alertSettings()).toMatchObject({ on: true });
   // Allumées sans bruit : pas d'alerte « Alertes activées ».

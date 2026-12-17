@@ -11,8 +11,10 @@ import { colors } from '@/ui/theme';
 /** 03 bis · Notifications : proposées pendant la présentation, la personne choisit. */
 export default function NotificationsOnboarding() {
   const { supported, on, setOn } = useAlerts();
-  // Décidé à l'arrivée : déjà activées (allumées d'office) ou impossibles sur cet appareil, il n'y a rien à demander.
-  const [skip] = useState(() => !supported || on);
+  // Décidé à l'arrivée : impossibles sur cet appareil, il n'y a rien à demander. Déjà activées (autorisation déjà donnée sur ce téléphone,
+  // ou allumées d'office) : l'écran reste, pour que la personne le sache, et ne demande plus qu'à continuer.
+  const [skip] = useState(() => !supported);
+  const [already] = useState(() => on);
   const [asking, setAsking] = useState(false);
   const busy = useRef(false); // bloque le double toucher avant le nouveau rendu
   const next = () => router.push('/onboarding/commune');
@@ -46,11 +48,21 @@ export default function NotificationsOnboarding() {
         </View>
       </View>
       <Text accessibilityRole="header" style={text.title}>Ne rate rien.</Text>
-      <Text style={text.body}>Nouveau spot dans ta commune, offre du jour ou nouvelle vidéo d’un favori, réponse à ton avis : on te prévient, même quand l’application est fermée.</Text>
+      <Text style={text.body}>
+        {already
+          ? 'Les notifications sont déjà activées sur ce téléphone : nouveau spot dans ta commune, offre du jour, nouvelle vidéo d’un favori, réponse à ton avis. Tu pourras les couper depuis ton profil.'
+          : 'Nouveau spot dans ta commune, offre du jour ou nouvelle vidéo d’un favori, réponse à ton avis : on te prévient, même quand l’application est fermée.'}
+      </Text>
       <Dots index={2} />
       <View style={{ gap: 6 }}>
-        <Btn label="Activer les notifications" icon="bell" block disabled={asking} onPress={ask} />
-        <Btn label="Pas maintenant" kind="ghost" block disabled={asking} onPress={next} />
+        {already ? (
+          <Btn label="Continuer" block onPress={next} />
+        ) : (
+          <>
+            <Btn label="Activer les notifications" icon="bell" block disabled={asking} onPress={ask} />
+            <Btn label="Pas maintenant" kind="ghost" block disabled={asking} onPress={next} />
+          </>
+        )}
       </View>
     </Screen>
   );
