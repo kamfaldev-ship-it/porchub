@@ -14,7 +14,7 @@ const Location = jest.requireMock('expo-location');
 const PHONE = '0700000001';
 const COMPLETE: SpotDraft = {
   ...EMPTY_DRAFT, name: 'Chez Test', type: 'lounge', commune: 'Cocody', address: 'Rue des tests',
-  priceMin: '1500', priceMax: '6000', position: { latitude: 5.361, longitude: -3.981 },
+  dishName: 'Porc braisé', dishPrice: '3500', priceMin: '1500', priceMax: '6000', position: { latitude: 5.361, longitude: -3.981 },
 };
 
 const press = async (name: string | RegExp, role: 'button' | 'switch' | 'tab' = 'button') => { await fireEvent.press(await screen.findByRole(role, { name })); };
@@ -53,8 +53,12 @@ describe('règles de saisie', () => {
     expect(stepError({ ...COMPLETE, hours: Array(7).fill(null) }, 'horaires')).toBeTruthy();
     expect(stepError({ ...COMPLETE, type: null }, 'service')).toBeTruthy();
     expect(stepError({ ...COMPLETE, dineIn: false }, 'service')).toBeTruthy();
-    for (const bad of [{ priceMin: '' }, { priceMin: '50' }, { priceMax: '999999' }, { priceMin: '7000' }, { dishName: 'Alloco' }, { dishPrice: '1000' }, { dishName: 'Alloco', dishPrice: '5' }])
+    for (const bad of [{ priceMin: '' }, { priceMin: '50' }, { priceMax: '999999' }, { priceMin: '7000' }])
       expect(stepError({ ...COMPLETE, ...bad }, 'prix')).toBeTruthy();
+    // Le plat principal est obligatoire, avec son prix ; le reste du menu est facultatif.
+    for (const bad of [{ dishName: '  ' }, { dishPrice: '' }, { dishPrice: '5' }, { dishPrice: '999999' }]) expect(stepError({ ...COMPLETE, ...bad }, 'menu')).toBeTruthy();
+    expect(stepError({ ...COMPLETE, menu: [] }, 'menu')).toBeNull();
+    expect(firstInvalidStep({ ...COMPLETE, dishName: '' })).toBe('menu');
     expect(stepError({ ...COMPLETE, position: null }, 'position')).toBeTruthy();
     expect(stepError({ ...COMPLETE, position: { latitude: 48.85, longitude: 2.35 } }, 'position')).toBeTruthy();
     expect(inAbidjan(COMPLETE.position!)).toBe(true);
@@ -75,15 +79,27 @@ describe('règles de saisie', () => {
     expect(digits('01 500 F')).toBe('1500');
     expect(parseDraft({ name: 3, type: 'braise', hours: [1], position: { latitude: 'x' } })).toEqual(EMPTY_DRAFT);
     expect(parseSaved('pas du json').owner).toBeNull();
-    const payload = toPayload({ ...COMPLETE, name: '  Chez Test ', phone: '0700000009', dishPrice: '900' });
+    const payload = toPayload({ ...COMPLETE, name: '  Chez Test ', phone: '0700000009', dishName: '', dishPrice: '900' });
     expect(payload).toMatchObject({ name: 'Chez Test', phone: '+2250700000009', price_min: 1500, dish_name: '', dish_price: null, dine_in: true, latitude: 5.361 });
+    // Le menu complet part avec le spot : plat principal d'abord. Menu inconnu (pas relu) : rien n'est envoyé.
+    const alloco = { name: 'Alloco', price: 500, kind: 'accompagnement' as const };
+    expect(toPayload({ ...COMPLETE, menu: [alloco] }).menu).toEqual([{ name: 'Porc braisé', price: 3500 }, alloco]);
+    expect(toPayload(COMPLETE).menu).toEqual([{ name: 'Porc braisé', price: 3500 }]);
+    expect('menu' in toPayload({ ...COMPLETE, menu: null })).toBe(false);
+    expect(parseDraft({ ...COMPLETE, menu: [alloco, { name: 3 }] }).menu).toEqual([alloco]);
+    expect(parseDraft({ ...COMPLETE, menu: null }).menu).toBeNull();
   });
 
   test('le spot relu depuis le serveur redonne la même saisie', () => {
-    const full = { ...COMPLETE, phone: '0700000009', dishName: 'Porc braisé', dishPrice: '3500', landmark: 'Pharmacie' };
+    const full = { ...COMPLETE, phone: '0700000009', landmark: 'Pharmacie', menu: [{ name: 'Bissap', price: 500, kind: 'boisson' as const }, { name: 'Poulet braisé', price: 4000 }] };
     const p = toPayload(full);
     const row = { ...p, id: 'v-1', dishes: [{ name: p.dish_name, price: p.dish_price }], published: false, refusal: '' };
     expect(parseMySpot(row)).toEqual({ id: 'v-1', published: false, refusal: '', draft: full });
+    // Pas de menu en base : rien à garder. Serveur pas encore à jour (menu pas relu) : inconnu, il ne sera pas écrasé.
+    expect(parseMySpot({ ...row, menu: null })?.draft.menu).toEqual([]);
+    const old: Record<string, unknown> = { ...row };
+    delete old.menu;
+    expect(parseMySpot(old)?.draft.menu).toBeNull();
     expect(parseMySpot({})).toBeNull();
   });
 
@@ -103,7 +119,7 @@ describe('écrans', () => {
     await press('Inscrire mon spot');
     await wait();
     expect(sees('On commence par ton compte.')).toBe(true);
-    expect(sees('Étape 1 sur 6')).toBe(true);
+    expect(sees('Étape 1 sur 8')).toBe(true);
   });
 
   test('création : prénom, numéro ×2, code à 4 chiffres ×2 (refus des codes trop simples), puis étape 2', async () => {
@@ -153,7 +169,7 @@ describe('écrans', () => {
     expect(sees(/Étape \d sur/)).toBe(false);
     expect(screen.queryByLabelText('Ton prénom')).toBeNull();
     await press('Inscription', 'tab');
-    expect(sees('Étape 1 sur 6')).toBe(true);
+    expect(sees('Étape 1 sur 8')).toBe(true);
     expect(screen.getByLabelText('Ton prénom')).toBeTruthy();
   });
 
@@ -188,6 +204,21 @@ describe('écrans', () => {
     await press('Suivant');
     await wait();
 
+    expect(sees('Ton plat principal.')).toBe(true);
+    expect(sees('Étape 3 sur 8')).toBe(true);
+    await press('Suivant');
+    expect(sees('Écris le nom de ton plat principal.')).toBe(true);
+    await type('Nom du plat', 'Porc braisé');
+    await press('Suivant');
+    expect(sees(/Écris le prix de ton plat principal/)).toBe(true);
+    await type('Prix du plat (en F)', '3500');
+    await press('Suivant');
+    await wait();
+
+    expect(sees('Complète ton menu.')).toBe(true);
+    await press('Passer');
+    await wait();
+
     expect(sees('Quand es-tu ouvert ?')).toBe(true);
     expect(screen.getByRole('button', { name: 'Dimanche : Fermé' })).toBeTruthy();
     await press('Vendredi : 11 h – 1 h');
@@ -210,7 +241,7 @@ describe('écrans', () => {
     await press('Suivant');
     await wait();
 
-    expect(sees('Étape 6 sur 6')).toBe(true);
+    expect(sees('Étape 8 sur 8')).toBe(true);
     await press('Envoyer mon spot');
     expect(sees('Déplace la carte pour placer ton spot.')).toBe(true);
     expect(spies.submitSpot).not.toHaveBeenCalled();
@@ -222,8 +253,42 @@ describe('écrans', () => {
     await press('Envoyer mon spot');
     await wait(100);
     expect(spies.submitSpot).toHaveBeenCalledTimes(1);
-    expect(spies.submitSpot.mock.calls[0][0]).toMatchObject({ name: 'Chez Test', commune: 'Yopougon', type: 'lounge', delivery: true, priceMin: '2000', position: { latitude: 5.34, longitude: -4.07 } });
+    expect(spies.submitSpot.mock.calls[0][0]).toMatchObject({ name: 'Chez Test', commune: 'Yopougon', type: 'lounge', delivery: true, priceMin: '2000', dishName: 'Porc braisé', dishPrice: '3500', menu: [], position: { latitude: 5.34, longitude: -4.07 } });
     expect(await AsyncStorage.getItem('porchub.vendeur.v1')).toBeNull();
+  });
+
+  test('le reste du menu : facultatif, on ajoute, modifie et retire des lignes ; elles partent avec le spot', async () => {
+    await start('/vendeur/menu-suite', { draft: COMPLETE });
+    expect(sees('Étape 4 sur 8')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Passer' })).toBeTruthy();
+    await press('Ajouter un accompagnement');
+    await press('Ajouter');
+    expect(sees('Écris le nom de l’accompagnement.')).toBe(true);
+    await press('Choisir Alloco');
+    await type('Prix (F)', '500');
+    await press('Ajouter');
+    await press('Ajouter une boisson');
+    await type('Nom de la boisson', 'Bissap');
+    await type('Prix (F)', '300');
+    await press('Ajouter');
+    await press('Ajouter un autre plat');
+    await type('Nom du plat', 'Poulet braisé');
+    await type('Prix (F)', '4000');
+    await press('Ajouter');
+    await press('Modifier Bissap');
+    await press('Retirer cette ligne');
+    expect(sees('Bissap')).toBe(false);
+    expect(sees('Alloco')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Passer' })).toBeNull();
+    await press('Suivant');
+    await wait();
+    expect(sees('Quand es-tu ouvert ?')).toBe(true);
+    const saved = JSON.parse((await AsyncStorage.getItem('porchub.vendeur.v1')) ?? '{}');
+    expect(toPayload(parseDraft(saved.draft)).menu).toEqual([
+      { name: 'Porc braisé', price: 3500 },
+      { name: 'Alloco', price: 500, kind: 'accompagnement' },
+      { name: 'Poulet braisé', price: 4000 },
+    ]);
   });
 
   test('envoi refusé : le message s’affiche et la saisie est gardée', async () => {

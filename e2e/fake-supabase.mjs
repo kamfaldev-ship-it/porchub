@@ -297,6 +297,7 @@ export function fakeSupabase() {
       return send(204);
     }
     if (url.pathname === '/rest/v1/rpc/my_spot') return send(200, [current(me.id)].filter(Boolean));
+    if (url.pathname === '/rest/v1/rpc/my_spot_menu') return send(200, current(me.id)?.menu ?? null);
     if (url.pathname === '/rest/v1/rpc/my_spots') return send(200, [current(me.id), ...owned(me.id).filter((s) => s !== current(me.id))].filter(Boolean).map((s) => ({ id: s.id, name: s.name, commune: s.commune, published: s.published, refusal: s.refusal, active: s === current(me.id) })));
     if (url.pathname === '/rest/v1/rpc/submit_spot') {
       // Les contrôles détaillés sont vérifiés sur le vrai moteur SQL (supabase/tests).
@@ -304,7 +305,9 @@ export function fakeSupabase() {
       if (adding && owned(me.id).length >= 5) return send(400, { code: 'P0001', message: 'Trop de spots' });
       const mine = adding ? undefined : current(me.id);
       if (mine?.published) return send(400, { code: 'P0001', message: 'Spot déjà en ligne' });
-      const row = { ...p, phone: p.phone || null, dishes: dish ? [{ name: dish, price }] : [], owner: me.id, id: mine?.id ?? `v-${nextId++}`, published: false, refusal: '' };
+      // Sans « menu » (ancienne version de l'app), le menu en place reste.
+      const menu = p.menu === undefined ? mine?.menu ?? null : p.menu.length ? p.menu : null;
+      const row = { ...p, menu, phone: p.phone || null, dishes: dish ? [{ name: dish, price }] : [], owner: me.id, id: mine?.id ?? `v-${nextId++}`, published: false, refusal: '' };
       db.vendorSpots = [...db.vendorSpots.filter((s) => s !== mine), row];
       active.set(me.id, row.id);
       return send(200, row.id);

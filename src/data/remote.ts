@@ -263,7 +263,10 @@ export function supabaseRemote(client: SupabaseClient): Remote {
         if (!(await userId())) return undefined;
         const { data, error } = await client.rpc('my_spot');
         if (error || !Array.isArray(data)) return undefined;
-        return data.length ? (parseMySpot(data[0]) ?? undefined) : null;
+        if (!data.length) return null;
+        // Le menu complet, pour qu'une correction le garde. Serveur pas encore à jour : menu inconnu, laissé tel quel.
+        const menu = await client.rpc('my_spot_menu');
+        return parseMySpot(menu.error ? data[0] : { ...data[0], menu: menu.data ?? null }) ?? undefined;
       }),
     submitSpot: (draft, adding) => call('submit_spot', { p: toPayload(draft, adding === true) }),
     mySpots: () =>

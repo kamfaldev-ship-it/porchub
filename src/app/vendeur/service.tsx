@@ -18,7 +18,7 @@ const WAYS = [
 function Service({ draft }: { draft: SpotDraft }) {
   const { error, set, back, next } = useStep(draft, 'service', '/vendeur/horaires');
   return (
-    <VendorStep title="Ton service" step={4} heading="Tu es plutôt…" onBack={back} error={error} action={{ label: 'Suivant', onPress: () => next('/vendeur/prix') }}>
+    <VendorStep title="Ton service" step={6} heading="Tu es plutôt…" onBack={back} error={error} action={{ label: 'Suivant', onPress: () => next('/vendeur/prix') }}>
       <View style={vendorText.chips}>
         {VENDOR_TYPES.map((t) => (
           <Chip key={t.type} label={t.label} on={draft.type === t.type} onPress={() => set({ type: t.type })} />

@@ -1,4 +1,4 @@
-/** Cadre commun aux écrans vendeur 02 à 08 : titre, progression, contenu défilant, bouton fixe. */
+/** Cadre commun aux écrans de l'inscription vendeur : titre, progression, contenu défilant, bouton fixe. */
 import { Redirect } from 'expo-router';
 import { ReactNode } from 'react';
 import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, TextInputProps, View } from 'react-native';
@@ -12,7 +12,7 @@ import { BackButton } from './Onboarding';
 import { TextField } from './TextField';
 import { colors, fonts } from './theme';
 
-export const TOTAL_STEPS = 6;
+export const TOTAL_STEPS = 8;
 
 type Props = {
   title: string;

@@ -12,7 +12,7 @@ export default function InfosVendeur() {
 function Infos({ draft }: { draft: SpotDraft }) {
   const { error, set, back, next } = useStep(draft, 'spot', '/vendeur');
   return (
-    <VendorStep title="Ton spot" step={2} heading="Parle-nous de ton spot." onBack={back} error={error} action={{ label: 'Suivant', onPress: () => next('/vendeur/horaires') }}>
+    <VendorStep title="Ton spot" step={2} heading="Parle-nous de ton spot." onBack={back} error={error} action={{ label: 'Suivant', onPress: () => next('/vendeur/menu') }}>
       <Field label="Nom du spot" placeholder="Par exemple : Chez Tantie Awa" maxLength={MAX.name} value={draft.name} onChangeText={(name) => set({ name })} />
       {/* Changer de commune oblige à replacer le spot sur la carte. */}
       <CommuneField value={draft.commune} onChange={(commune) => set({ commune, position: null })} />
