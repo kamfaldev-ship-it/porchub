@@ -851,6 +851,23 @@ async function vendeur(viewport, label) {
   await field('Repère (facultatif)').fill('En face de la pharmacie');
   await field('Numéro pour les clients (facultatif)').fill('0500000044');
   await shot('v04-infos');
+  await button('Suivant').click(); await at('/vendeur/menu');
+  // Le plat principal est obligatoire ; le reste du menu se passe.
+  await button('Suivant').click(); await pause(300);
+  check(await sees('Écris le nom de ton plat principal.'), 'un plat principal vide passe');
+  await field('Nom du plat').fill('Porc braisé');
+  await button('Suivant').click(); await pause(300);
+  check(await sees(/Écris le prix de ton plat principal/), 'un plat principal sans prix passe');
+  await field('Prix du plat (en F)').fill('3500');
+  await shot('v04b-plat');
+  await button('Suivant').click(); await at('/vendeur/menu-suite');
+  check((await button('Passer').count()) === 1, 'l’étape du reste du menu ne propose pas de passer');
+  await button('Ajouter un accompagnement').click(); await pause();
+  await field('Nom de l’accompagnement').fill('Alloco');
+  await field('Prix (F)').fill('500');
+  await button('Ajouter').click(); await pause();
+  check(await sees('Alloco'), 'l’accompagnement n’est pas ajouté');
+  await shot('v04c-menu');
   await button('Suivant').click(); await at('/vendeur/horaires'); await shot('v05-horaires');
   await button('Vendredi : 11 h – 1 h').click(); await pause();
   await button('Fermeture : une heure plus tard').click();
@@ -870,8 +887,6 @@ async function vendeur(viewport, label) {
   await button('Suivant').click(); await pause(300);
   check(await sees('Le premier prix doit être le plus petit.'), 'des prix inversés passent');
   await button('2 000 – 5 000 F').click();
-  await field('Nom du plat').fill('Porc braisé');
-  await field('Prix du plat (en F)').fill('3500');
   await shot('v07-prix');
 
   // Fermer puis rouvrir : la saisie est gardée.
@@ -889,7 +904,8 @@ async function vendeur(viewport, label) {
   await button('Envoyer mon spot').dblclick(); await at('/vendeur/mon-spot'); await pause(800);
   const sent = supabase.db.vendorSpots[0];
   check(supabase.db.vendorSpots.length === 1, `${supabase.db.vendorSpots.length} spots envoyés après un double toucher`);
-  check(sent?.name === VENDOR && sent.phone === '+2250500000044' && sent.hours[5].close === 26 && sent.takeaway === true && sent.price_max === 5000 && Math.abs(sent.latitude - 5.35) < 0.001, `informations envoyées incorrectes : ${JSON.stringify(sent)}`);
+  check(sent?.name === VENDOR && sent.phone === '+2250500000044' && sent.hours[5].close === 26 && sent.takeaway === true && sent.price_max === 5000 && Math.abs(sent.latitude - 5.35) < 0.001
+    && JSON.stringify(sent.menu) === JSON.stringify([{ name: 'Porc braisé', price: 3500 }, { name: 'Alloco', price: 500, kind: 'accompagnement' }]), `informations envoyées incorrectes : ${JSON.stringify(sent)}`);
   check(await sees('Bravo, c’est envoyé !'), 'pas de confirmation d’envoi');
   await shot('v-envoye');
   await button('Retour').click(); await at('/profil');
@@ -904,9 +920,9 @@ async function vendeur(viewport, label) {
   await shot('v-refuse');
   await button('Corriger et renvoyer').click(); await at('/vendeur/spot');
   await field('Adresse').fill('Rue des Jardins, lot 12');
-  for (const next of ['/vendeur/horaires', '/vendeur/service', '/vendeur/prix', '/vendeur/position']) { await button('Suivant').click(); await at(next); }
+  for (const next of ['/vendeur/menu', '/vendeur/menu-suite', '/vendeur/horaires', '/vendeur/service', '/vendeur/prix', '/vendeur/position']) { await button('Suivant').click(); await at(next); }
   await button('Envoyer mon spot').click(); await at('/vendeur/mon-spot'); await pause(800);
-  check(supabase.db.vendorSpots.length === 1 && supabase.db.vendorSpots[0].address === 'Rue des Jardins, lot 12' && supabase.db.vendorSpots[0].refusal === '', 'la correction n’est pas enregistrée');
+  check(supabase.db.vendorSpots.length === 1 && supabase.db.vendorSpots[0].address === 'Rue des Jardins, lot 12' && supabase.db.vendorSpots[0].refusal === '' && supabase.db.vendorSpots[0].menu?.length === 2, 'la correction n’est pas enregistrée');
 
   // Approbation (dans la vraie vie : Table Editor).
   supabase.db.vendorSpots[0].published = true;

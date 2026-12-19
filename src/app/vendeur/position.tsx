@@ -25,7 +25,7 @@ export default function PositionVendeur() {
 const ZOOM = 0.008;
 /** En dessous de ce déplacement, la carte n'a pas été touchée. */
 const MOVED_METERS = 30;
-const STEP_NAMES: Record<Step, string> = { spot: 'Ton spot', horaires: 'Tes horaires', service: 'Ton service', prix: 'Tes prix', position: 'Sur la carte' };
+const STEP_NAMES: Record<Step, string> = { spot: 'Ton spot', menu: 'Ton menu', horaires: 'Tes horaires', service: 'Ton service', prix: 'Tes prix', position: 'Sur la carte' };
 
 /** Vendeur 08 · Position sur la carte */
 function Position({ draft }: { draft: SpotDraft }) {
@@ -112,7 +112,7 @@ function Position({ draft }: { draft: SpotDraft }) {
   };
 
   return (
-    <VendorStep title="Sur la carte" step={6} fixed onBack={back} error={error} action={{ label: sending ? 'Envoi…' : 'Envoyer mon spot', disabled: sending, onPress: () => { void send(); } }}>
+    <VendorStep title="Sur la carte" step={8} fixed onBack={back} error={error} action={{ label: sending ? 'Envoi…' : 'Envoyer mon spot', disabled: sending, onPress: () => { void send(); } }}>
       <View style={styles.map}>
         <PickMap camera={camera} onMove={move} />
         <View pointerEvents="none" style={styles.center}>

@@ -295,6 +295,34 @@ test('vendeur : chaque information est revérifiée par le serveur', async () =>
   assert.deepEqual((await mySpot(as, A))[0].dishes, []);
 });
 
+test('vendeur : le menu complet part avec le spot dès l’inscription ; sans menu envoyé, il ne change pas', async () => {
+  const { db, as } = await database();
+  const menu = [{ name: 'Porc braisé', price: 3500 }, { name: 'Alloco', price: 500, kind: 'accompagnement', note: '  ' }, { name: 'Bissap', price: 300, kind: 'boisson', note: '33 cl' }];
+  const stored = async (id) => (await db.query(`select menu, dishes from public.spots where id = '${id}'`)).rows[0];
+  const { id } = (await as('authenticated', A, submit({ dish_name: 'Porc braisé', dish_price: 3500, menu }))).rows[0];
+  let row = await stored(id);
+  assert.deepEqual(row.menu, [menu[0], { name: 'Alloco', price: 500, kind: 'accompagnement' }, menu[2]]);
+  assert.deepEqual(row.dishes, [{ name: 'Porc braisé', price: 3500 }]);
+  assert.deepEqual((await as('authenticated', A, 'select public.my_spot_menu() as m')).rows[0].m, row.menu);
+  assert.equal((await as('authenticated', B, 'select public.my_spot_menu() as m')).rows[0].m, null);
+  // Correction avant la mise en ligne : sans « menu » (ancienne version de l'application), le menu reste ; avec, il est remplacé.
+  await as('authenticated', A, submit({ address: 'Rue corrigée', dish_name: 'Porc braisé', dish_price: 3500 }));
+  assert.equal((await stored(id)).menu.length, 3);
+  await as('authenticated', A, submit({ dish_name: 'Porc braisé', dish_price: 3500, menu: [menu[0]] }));
+  assert.deepEqual((await stored(id)).menu, [menu[0]]);
+  await as('authenticated', A, submit({ dish_name: 'Porc braisé', dish_price: 3500, menu: [] }));
+  assert.equal((await stored(id)).menu, null);
+  // Un nouveau spot sur le même compte garde son propre menu.
+  const other = (await as('authenticated', A, submit({ new: true, name: 'Deuxième', menu: [{ name: 'Poulet', price: 4000 }] }))).rows[0].id;
+  assert.deepEqual((await stored(other)).menu, [{ name: 'Poulet', price: 4000 }]);
+  assert.equal((await stored(id)).menu, null);
+  // Chaque ligne est revérifiée, et rien n'est enregistré si une ligne est mauvaise.
+  for (const bad of ['x', [{ name: 'Bière', price: 900, kind: 'alcool' }], [{ name: 'B', price: 900 }], [{ name: 'Eau', price: 50 }], ['Bière'], Array(61).fill({ name: 'Eau', price: 300, kind: 'boisson' })])
+    await assert.rejects(as('authenticated', A, submit({ new: true, name: 'Troisième', menu: bad })), /SPOT_INVALIDE menu/, JSON.stringify(bad));
+  assert.equal((await db.query(`select count(*)::int as n from public.spots where owner_id = '${A}'`)).rows[0].n, 2);
+  await denied(as('authenticated', A, `select public.menu_propre('[]'::jsonb)`));
+});
+
 test('vendeur : un seul spot, modifiable avant validation, figé ensuite ; le refus s’efface au renvoi', async () => {
   const { db, as } = await database();
   const { id } = (await as('authenticated', A, submit())).rows[0];

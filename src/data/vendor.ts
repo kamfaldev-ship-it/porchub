@@ -1,4 +1,5 @@
 /** Inscription d'un spot par son vendeur. Le serveur revérifie tout (migration vendeurs). */
+import { kindOf, parseMenuItems, type MenuItem, type MenuKind } from './details';
 import { isValidPhone, phoneDigits } from './me';
 import type { LatLng } from './logic';
 import type { DayHours, SpotType } from './spots';
@@ -28,8 +29,14 @@ export type SpotDraft = {
   /** Prix saisis, en chiffres seulement. */
   priceMin: string;
   priceMax: string;
+  /** Plat principal : obligatoire à l'inscription, c'est le plat phare de la fiche. */
   dishName: string;
   dishPrice: string;
+  /**
+   * Le reste du menu, facultatif : autres plats, accompagnements, boissons, desserts.
+   * `null` : pas relu du serveur (le menu en place n'est alors pas touché à l'envoi).
+   */
+  menu: MenuItem[] | null;
   position: LatLng | null;
 };
 
@@ -50,6 +57,10 @@ export const spotStatus = (s: Pick<SpotSummary, 'published' | 'refusal'>) => (s.
 
 export const MAX = { name: 60, address: 120, landmark: 120, dish: 40, price: 200000 };
 export const MIN_PRICE = 100;
+/** Le menu a 60 lignes au plus (comme le serveur), dont le plat principal. */
+export const MAX_MENU_EXTRAS = 59;
+/** Rubriques de l'étape « le reste du menu », dans l'ordre où on les propose. */
+export const EXTRA_KINDS: readonly MenuKind[] = ['accompagnement', 'boisson', 'plat', 'dessert'];
 
 const weekday: DayHours = { open: 11, close: 23 };
 const weekend: DayHours = { open: 11, close: 25 };
@@ -59,7 +70,7 @@ export const EMPTY_DRAFT: SpotDraft = {
   // Comme sur la maquette : dimanche fermé, vendredi et samedi jusqu'à 1 h.
   hours: [null, weekday, weekday, weekday, weekday, weekend, weekend],
   dineIn: true, takeaway: false, delivery: false,
-  priceMin: '', priceMax: '', dishName: '', dishPrice: '', position: null,
+  priceMin: '', priceMax: '', dishName: '', dishPrice: '', menu: [], position: null,
 };
 
 /** Lundi d'abord, comme à l'écran. */
@@ -87,7 +98,7 @@ export const PRICE_PRESETS = [
   { label: 'Plus de 5 000 F', min: 5000, max: 10000 },
 ] as const;
 
-export const STEPS = ['spot', 'horaires', 'service', 'prix', 'position'] as const;
+export const STEPS = ['spot', 'menu', 'horaires', 'service', 'prix', 'position'] as const;
 export type Step = (typeof STEPS)[number];
 
 /** Zone couverte : le grand Abidjan (mêmes limites que le serveur). */
@@ -103,6 +114,10 @@ export function stepError(draft: SpotDraft, step: Step): string | null {
     if (draft.address.trim().length < 3) return 'Écris l’adresse : rue ou quartier.';
     if (draft.phone && !isValidPhone(draft.phone)) return 'Le numéro pour les clients doit avoir 10 chiffres et commencer par 0.';
   }
+  if (step === 'menu') {
+    if (!draft.dishName.trim()) return 'Écris le nom de ton plat principal.';
+    if (!validPrice(draft.dishPrice)) return `Écris le prix de ton plat principal, entre ${MIN_PRICE} et 200 000 F.`;
+  }
   if (step === 'horaires' && draft.hours.every((h) => !h)) return 'Ouvre au moins un jour.';
   if (step === 'service') {
     if (!draft.type) return 'Choisis le type de ton spot.';
@@ -111,9 +126,6 @@ export function stepError(draft: SpotDraft, step: Step): string | null {
   if (step === 'prix') {
     if (!validPrice(draft.priceMin) || !validPrice(draft.priceMax)) return `Écris deux prix entre ${MIN_PRICE} et 200 000 F.`;
     if (Number(draft.priceMin) > Number(draft.priceMax)) return 'Le premier prix doit être le plus petit.';
-    const dish = !!draft.dishName.trim();
-    if (dish !== !!draft.dishPrice) return 'Pour le plat phare, écris son nom et son prix, ou laisse les deux vides.';
-    if (dish && !validPrice(draft.dishPrice)) return `Le prix du plat doit être entre ${MIN_PRICE} et 200 000 F.`;
   }
   if (step === 'position') {
     if (!draft.position) return 'Déplace la carte pour placer ton spot.';
@@ -131,6 +143,8 @@ export const toPayload = (d: SpotDraft, adding = false) => ({
   hours: d.hours, dine_in: d.dineIn, takeaway: d.takeaway, delivery: d.delivery,
   price_min: Number(d.priceMin), price_max: Number(d.priceMax),
   dish_name: d.dishName.trim(), dish_price: d.dishName.trim() ? Number(d.dishPrice) : null,
+  // Le menu complet : le plat principal d'abord, puis le reste. Absent si on ne connaît pas le menu en place.
+  ...(d.menu !== null ? { menu: [...(d.dishName.trim() ? [{ name: d.dishName.trim(), price: Number(d.dishPrice) }] : []), ...d.menu] } : {}),
   latitude: d.position?.latitude, longitude: d.position?.longitude,
   ...(adding ? { new: true } : {}),
 });
@@ -153,14 +167,22 @@ export function parseDraft(raw: any): SpotDraft {
     dineIn: flag(raw?.dineIn, true), takeaway: flag(raw?.takeaway, false), delivery: flag(raw?.delivery, false),
     priceMin: digits(text(raw?.priceMin)), priceMax: digits(text(raw?.priceMax)),
     dishName: text(raw?.dishName).slice(0, MAX.dish), dishPrice: digits(text(raw?.dishPrice)),
+    menu: raw?.menu === null ? null : parseMenuItems(raw?.menu).filter((m) => m.name.trim()).slice(0, MAX_MENU_EXTRAS),
     position: Number.isFinite(position?.latitude) && Number.isFinite(position?.longitude) ? { latitude: position.latitude, longitude: position.longitude } : null,
   };
 }
 
-/** Réponse de `my_spot()`. */
+/** Le menu enregistré sans son plat principal (première ligne envoyée à l'inscription). */
+export function menuExtras(menu: MenuItem[], dish: { name: string; price: number } | undefined): MenuItem[] {
+  const main = dish ? menu.findIndex((m) => kindOf(m) === 'plat' && m.name === dish.name && m.price === dish.price) : -1;
+  return main < 0 ? menu : menu.filter((_, i) => i !== main);
+}
+
+/** Réponse de `my_spot()`, avec `menu` ajouté par `my_spot_menu()` (absent : menu inconnu). */
 export function parseMySpot(row: any): MySpot | null {
   if (!text(row?.id) || !text(row?.name)) return null;
   const dish = Array.isArray(row.dishes) ? row.dishes[0] : undefined;
+  const menu = 'menu' in row ? menuExtras(parseMenuItems(row.menu), dish) : null;
   return {
     id: row.id,
     published: row.published === true,
@@ -170,6 +192,7 @@ export function parseMySpot(row: any): MySpot | null {
       phone: text(row.phone).replace(/^\+225/, ''), hours: row.hours, dineIn: row.dine_in, takeaway: row.takeaway, delivery: row.delivery,
       priceMin: String(row.price_min ?? ''), priceMax: String(row.price_max ?? ''),
       dishName: text(dish?.name), dishPrice: dish ? String(dish.price) : '',
+      menu,
       position: { latitude: row.latitude, longitude: row.longitude },
     }),
   };
